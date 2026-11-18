@@ -10,9 +10,8 @@
 --   * Redeem access/invitation codes using high-entropy random values;
 --     store their SHA-256/HMAC-SHA-256 digest in code_hash.
 
-CREATE DATABASE IF NOT EXISTS project_workspace
-  CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-USE project_workspace;
+-- initdb.py creates and selects the database configured in .env.
+-- Foreign keys on CHECK-constrained columns use ON UPDATE RESTRICT for MySQL compatibility.
 
 CREATE TABLE users (
   id CHAR(36) NOT NULL,
@@ -204,9 +203,9 @@ CREATE TABLE messages (
   CONSTRAINT fk_messages_sender FOREIGN KEY (sender_id)
     REFERENCES users (id) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT fk_messages_receiver FOREIGN KEY (receiver_id)
-    REFERENCES users (id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_messages_project FOREIGN KEY (project_id)
-    REFERENCES projects (id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    REFERENCES projects (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_messages_destination CHECK (
     (is_personal = TRUE AND receiver_id IS NOT NULL AND project_id IS NULL)
     OR
@@ -301,13 +300,13 @@ CREATE TABLE tasks (
   CONSTRAINT fk_tasks_creator FOREIGN KEY (created_by)
     REFERENCES users (id) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT fk_tasks_assignee FOREIGN KEY (assignee_id)
-    REFERENCES users (id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_tasks_project FOREIGN KEY (project_id)
-    REFERENCES projects (id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    REFERENCES projects (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_tasks_repo_project FOREIGN KEY (repo_id, project_id)
-    REFERENCES repositories (id, project_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    REFERENCES repositories (id, project_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_tasks_project_member FOREIGN KEY (project_id, assignee_id)
-    REFERENCES project_members (project_id, user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    REFERENCES project_members (project_id, user_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_tasks_scope CHECK (
     (is_personal = TRUE AND project_id IS NULL AND repo_id IS NULL AND assignee_id IS NOT NULL)
     OR
