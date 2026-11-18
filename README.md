@@ -49,7 +49,7 @@ Interactive API documentation is available at http://127.0.0.1:8000/docs.
 | `/plan` | `routes/plan.py` |
 | `/redeem` | `routes/redeem.py` |
 
-The `/auth` endpoints are described below. The other prefixes have a simple
+The `/auth` and `/plan` endpoints are described below. The other prefixes have a simple
 GET endpoint returning their name, such as
 `GET /user` returning `{"route": "user"}`. Add related endpoints inside each
 module; for example, `@router.get("/profile")` in `routes/user.py` serves
@@ -89,6 +89,99 @@ been generated for this checkout. For a new checkout, generate one with
 To log out, discard the token on the client. Existing tokens remain valid
 until their one-hour expiry, including after a password change.
 
+## Plans
+
+`routes/plan.py` uses plain SQL for basic plan operations:
+
+| Method | Endpoint | Action | Access |
+| --- | --- | --- | --- |
+| GET | `/plan` | List plans | Public; admins can see inactive plans |
+| GET | `/plan/{plan_id}` | Get one plan | Public; admins can see inactive plans |
+| POST | `/plan` | Create a plan | Admin |
+| PUT | `/plan/{plan_id}` | Update a plan | Admin |
+| DELETE | `/plan/{plan_id}` | Delete a plan | Admin |
+| POST | `/plan/{plan_id}/purchase` | Buy an active plan and increase the user's AI limit | Logged-in user |
+| GET | `/plan/purchases` | List the logged-in user's purchases | Logged-in user |
+
+For create and update, send JSON like this:
+
+```json
+{
+  "name": "Starter",
+  "added_limits": 50,
+  "cost": 4.99,
+  "currency": "USD",
+  "status": "active"
+}
+```
+
+`status` can be `active` or `inactive` and defaults to `active`. The other fields
+are required. Limits must be positive, cost must be nonnegative with at most
+two decimal places, and currency must be three uppercase letters.
+
+Log in with the admin account and send its bearer token to create, update,
+or delete plans. Missing plans return HTTP 404; duplicate names return HTTP 409.
+For both GET endpoints, admins sending their bearer token can see active and
+inactive plans. Regular users and requests without a token can see only active
+plans; inactive plan details return HTTP 404. Invalid or expired bearer tokens
+return HTTP 401. Admins can create, update, or delete inactive plans.
+
+Deleting a plan preserves its purchases and automatically sets their `plan_id`
+to `NULL`. Existing databases need this one-time schema update; no reset is needed:
+
+```sql
+ALTER TABLE purchases
+  DROP FOREIGN KEY fk_purchases_plan,
+  MODIFY plan_id CHAR(36) NULL;
+ALTER TABLE purchases
+  ADD CONSTRAINT fk_purchases_plan FOREIGN KEY (plan_id)
+    REFERENCES plans (id) ON DELETE SET NULL ON UPDATE CASCADE;
+```
+
+Each run of `initdb.py` adds these dummy plans:
+
+| Name | Added limits | Cost | Currency | Status |
+| --- | --- | --- | --- | --- |
+| Hello | 10 | 1.50 | USD | active |
+| Basic | 100 | 9.99 | USD | active |
+| Pro | 1000 | 29.99 | USD | active |
+
+### Purchase a plan
+
+Send `POST /plan/{plan_id}/purchase` with your bearer token. No request body is
+needed. The user comes from the token, and the price, currency, and added limits
+come from the database. Only active plans can be purchased, including by admins.
+
+This basic flow records the purchase immediately as `paid`; no payment gateway
+is connected. Each successful request creates a new purchase and increases
+`ai_use_limits.usage_limit` by the plan's `added_limits`. The first purchase
+creates the user's limit row if it does not exist.
+
+The handler uses `db.begin()`, `db.commit()`, and `db.rollback()`: the purchase
+and limit increase are saved together, or neither is saved. It locks the plan
+while purchasing and increments the limit in SQL so concurrent purchases add up.
+
+The response contains the purchase record and the new total:
+
+```json
+{
+  "purchase": {
+    "id": "purchase-uuid",
+    "plan_id": "plan-uuid",
+    "user_id": "user-uuid",
+    "purchased_at": "2026-11-19T10:00:00",
+    "amount_paid": 9.99,
+    "currency": "USD",
+    "status": "paid"
+  },
+  "usage_limit": 100
+}
+```
+
+`GET /plan/purchases` returns only your own purchase history, including for
+admins. Purchases remain visible after their plan is deleted, with `plan_id`
+set to `null`.
+
 ## MySQL database
 
 Docker Compose pins the official MySQL image to `mysql:8.4.13`. Connection
@@ -116,7 +209,8 @@ The API health endpoint is independent of the database.
 
 **This deletes the entire database named by `MYSQL_DATABASE`, including all
 existing tables and data.** It then loads all 20 tables from
-`corrected_project_schema.sql` and creates the admin account below.
+`corrected_project_schema.sql`, creates the admin account below, and adds the
+three dummy plans listed above.
 
 ```sh
 python -m pip install -r requirements.txt
@@ -125,7 +219,8 @@ python initdb.py
 ```
 
 The script reads the MySQL connection details from `.env`, recreates the
-configured database, runs `corrected_project_schema.sql`, and inserts the admin.
+configured database, runs `corrected_project_schema.sql`, and inserts the admin
+and dummy plans.
 The SQL file contains the table definitions; database creation is handled by
 Python. Six foreign keys in `messages` and `tasks` use `ON UPDATE RESTRICT` to
 comply with [MySQL's CHECK constraint restrictions](https://dev.mysql.com/worklog/task/?id=929).

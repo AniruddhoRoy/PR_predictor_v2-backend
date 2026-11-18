@@ -1,4 +1,4 @@
-"""Reset the MySQL database, run the schema, and create an admin."""
+"""Reset the MySQL database, run the schema, and add an admin and dummy plans."""
 
 import os
 from pathlib import Path
@@ -48,7 +48,19 @@ def main():
                 ),
             )
 
-    print("Database reset and admin user created.")
+            # 4. Add dummy plans.
+            for name, added_limits, cost in [
+                ("Hello", 10, "1.50"),
+                ("Basic", 100, "9.99"),
+                ("Pro", 1000, "29.99"),
+            ]:
+                cursor.execute(
+                    "INSERT INTO plans (id, name, added_limits, cost, currency, status) "
+                    "VALUES (%s, %s, %s, %s, 'USD', 'active')",
+                    (str(uuid4()), name, added_limits, cost),
+                )
+
+    print("Database reset, admin user created, and dummy plans added.")
 
 
 if __name__ == "__main__":

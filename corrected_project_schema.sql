@@ -343,7 +343,7 @@ CREATE TABLE plans (
 
 CREATE TABLE purchases (
   id CHAR(36) NOT NULL,
-  plan_id CHAR(36) NOT NULL,
+  plan_id CHAR(36) NULL,
   user_id CHAR(36) NOT NULL,
   purchased_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   amount_paid DECIMAL(12,2) NOT NULL,
@@ -353,7 +353,7 @@ CREATE TABLE purchases (
   KEY idx_purchases_plan (plan_id),
   KEY idx_purchases_user_date (user_id, purchased_at),
   CONSTRAINT fk_purchases_plan FOREIGN KEY (plan_id)
-    REFERENCES plans (id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    REFERENCES plans (id) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT fk_purchases_user FOREIGN KEY (user_id)
     REFERENCES users (id) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT chk_purchases_amount CHECK (amount_paid >= 0)

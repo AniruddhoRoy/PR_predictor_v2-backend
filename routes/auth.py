@@ -71,6 +71,12 @@ def get_current_user(credentials=Depends(bearer), db=Depends(get_db)):
     return user
 
 
+def get_optional_user(credentials=Depends(bearer), db=Depends(get_db)):
+    if credentials is None:
+        return None
+    return get_current_user(credentials, db)
+
+
 @router.post("/register", status_code=201, response_model=UserResponse)
 def register(data: Register, db=Depends(get_db)):
     user_id = str(uuid4())
