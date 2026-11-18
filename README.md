@@ -38,6 +38,7 @@ Interactive API documentation is available at http://127.0.0.1:8000/docs.
 
 | Prefix | Module |
 | --- | --- |
+| `/auth` | `routes/auth.py` |
 | `/user` | `routes/user.py` |
 | `/support` | `routes/support.py` |
 | `/projects` | `routes/projects.py` |
@@ -48,10 +49,45 @@ Interactive API documentation is available at http://127.0.0.1:8000/docs.
 | `/plan` | `routes/plan.py` |
 | `/redeem` | `routes/redeem.py` |
 
-Each prefix has a simple GET endpoint returning its name, such as
+The `/auth` endpoints are described below. The other prefixes have a simple
+GET endpoint returning their name, such as
 `GET /user` returning `{"route": "user"}`. Add related endpoints inside each
 module; for example, `@router.get("/profile")` in `routes/user.py` serves
 `/user/profile`.
+
+## Authentication
+
+`routes/auth.py` contains the auth handlers and request models. `database.py`
+opens a MySQL connection for each request. Start MySQL and initialize a fresh
+database using the instructions below before using auth.
+
+| Method | Endpoint | JSON body | Requires login |
+| --- | --- | --- | --- |
+| POST | `/auth/register` | `full_name`, `email`, `password` | No |
+| POST | `/auth/login` | `email`, `password` | No |
+| GET | `/auth/me` | None | Yes |
+| PUT | `/auth/me` | `full_name`, `email` | Yes |
+| POST | `/auth/change-password` | `current_password`, `new_password` | Yes |
+
+Registration creates a regular user. Passwords must have 8-128 characters and
+are stored as Argon2id hashes. Duplicate emails return HTTP 409. Profile updates
+affect only the logged-in user and require both `full_name` and `email`.
+
+Login returns `access_token`, `token_type`, and `expires_in` (3600 seconds).
+Pass the token to protected endpoints using:
+
+```http
+Authorization: Bearer <access_token>
+```
+
+In `/docs`, call `/auth/login`, then paste the token into **Authorize**.
+The signing key is `JWT_SECRET` in the ignored `.env` file. A random key has
+been generated for this checkout. For a new checkout, generate one with
+`python -c "import secrets; print(secrets.token_urlsafe(32))"` and add it as
+`JWT_SECRET=...` in `.env` before starting the server.
+
+To log out, discard the token on the client. Existing tokens remain valid
+until their one-hour expiry, including after a password change.
 
 ## MySQL database
 
