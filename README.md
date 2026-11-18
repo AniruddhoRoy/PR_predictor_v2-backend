@@ -1,6 +1,6 @@
 # PR Predictor API
 
-A minimal FastAPI server with a health check.
+A minimal FastAPI server with a health check and separate route modules.
 
 ## Run
 
@@ -31,6 +31,27 @@ Use the chosen port in the URLs below.
 Try it with `curl http://127.0.0.1:8000/health`.
 
 Interactive API documentation is available at http://127.0.0.1:8000/docs.
+
+## Routes
+
+`app.py` sends requests to the matching module:
+
+| Prefix | Module |
+| --- | --- |
+| `/user` | `routes/user.py` |
+| `/support` | `routes/support.py` |
+| `/projects` | `routes/projects.py` |
+| `/llms` | `routes/llms.py` |
+| `/conversation` | `routes/conversation.py` |
+| `/queries` | `routes/queries.py` |
+| `/task` | `routes/task.py` |
+| `/plan` | `routes/plan.py` |
+| `/redeem` | `routes/redeem.py` |
+
+Each prefix has a simple GET endpoint returning its name, such as
+`GET /user` returning `{"route": "user"}`. Add related endpoints inside each
+module; for example, `@router.get("/profile")` in `routes/user.py` serves
+`/user/profile`.
 
 ## MySQL database
 
