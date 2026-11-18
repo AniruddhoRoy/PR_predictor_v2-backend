@@ -21,7 +21,7 @@ def main():
         port=int(os.environ["MYSQL_PORT"]),
         user=os.environ["MYSQL_USER"],
         password=os.environ["MYSQL_PASSWORD"],
-        charset="utf8mb4",
+        charset="utf8mb4",  #! dont remove it
         autocommit=True,
         client_flag=CLIENT.MULTI_STATEMENTS,
     ) as connection:
@@ -29,15 +29,12 @@ def main():
             # 1. Delete and recreate the database.
             cursor.execute(f"DROP DATABASE IF EXISTS `{database}`")
             cursor.execute(
-                f"CREATE DATABASE `{database}` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
+                f"CREATE DATABASE `{database}` CHARACTER SET utf8mb4"
             )
             cursor.execute(f"USE `{database}`")
-            cursor.execute("SET time_zone = '+00:00'")
 
             # 2. Run the SQL file.
             cursor.execute(sql)
-            while cursor.nextset():
-                pass
 
             # 3. Create the admin user.
             cursor.execute(
