@@ -1,11 +1,14 @@
 """API entry point and router registration."""
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
-from routes import auth, conversation, llms, plan, projects, prompts, queries, redeem, support, task, user
+from routes import admin, auth, conversation, llms, plan, projects, prompts, queries, redeem, support, task, user
 
 app = FastAPI(title="PR Predictor API")
 
+app.include_router(admin.router, prefix="/admin", tags=["admin"])
+app.mount("/admin/assets", StaticFiles(directory=admin.ADMIN_FILES), name="admin-assets")
 app.include_router(auth.router, prefix="/auth", tags=["auth"])
 app.include_router(user.router, prefix="/user", tags=["user"])
 app.include_router(support.router, prefix="/support", tags=["support"])

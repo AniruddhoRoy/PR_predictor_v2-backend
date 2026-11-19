@@ -32,6 +32,23 @@ Try it with `curl http://127.0.0.1:8000/health`.
 
 Interactive API documentation is available at http://127.0.0.1:8000/docs.
 
+## Admin web pages
+
+Open http://127.0.0.1:8000/admin after starting the server. Sign in with an admin
+account to manage users, plans, redeem codes, prompts, shared models, and support
+tickets. Support replies refresh every five seconds; admins can change ticket
+status and reply to users. Prompt management supports creation and editing.
+
+The pages use the existing APIs and their permission checks. `/admin/me` rejects
+non-admin accounts. Passwords and model keys are write-only fields, and leaving
+them blank while editing keeps their existing values. Model edits are limited
+to the model owner. Deletion errors, such as a user with related data, appear in
+the page. The login token stays in memory and is cleared on sign-out or reload.
+
+The light-theme pages are served directly by FastAPI from `admin_web`; no Node
+build or extra web server is required. The JavaFX frontend is a user client and
+does not contain these administrator controls.
+
 ## Routes
 
 `app.py` sends requests to the matching module:

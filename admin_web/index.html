@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PR Workspace · Admin</title>
+  <link rel="stylesheet" href="/admin/assets/style.css">
+  <script src="/admin/assets/admin.js" defer></script>
+</head>
+<body>
+  <section id="login-panel" class="login-wrap">
+    <form id="login-form" class="card login-card">
+      <div class="mark">PR</div><p class="eyebrow">WORKSPACE ADMINISTRATION</p>
+      <h1>Welcome back</h1><p class="muted">Manage the service and help your users.</p>
+      <label for="email">Email</label><input id="email" type="email" autocomplete="username" required>
+      <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+      <button class="primary" type="submit">Sign in as admin</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </section>
+  <div id="workspace" hidden>
+    <aside>
+      <div class="brand"><span class="mark">PR</span><strong>Workspace</strong></div>
+      <p class="eyebrow">ADMINISTRATION</p>
+      <nav aria-label="Administration">
+        <button data-section="users">Users</button><button data-section="plans">Plans</button>
+        <button data-section="codes">Redeem codes</button><button data-section="prompts">Prompts</button>
+        <button data-section="models">Shared models</button><button data-section="support">Support</button>
+      </nav>
+      <div class="account"><span id="admin-name"></span><button id="logout">Sign out</button></div>
+    </aside>
+    <main>
+      <header><div><p class="eyebrow">PR WORKSPACE</p><h1 id="page-title"></h1><p id="page-description" class="muted"></p></div>
+        <button id="create" class="primary">Create</button></header>
+      <p id="notice" role="status"></p>
+      <div class="toolbar">
+        <input id="search" placeholder="Search name or email" aria-label="Search users">
+        <select id="ticket-filter" aria-label="Ticket status" hidden><option value="">All statuses</option><option>open</option><option>in_progress</option><option>resolved</option><option>closed</option></select>
+        <button id="refresh">Refresh</button>
+        <div id="pagination"><button id="previous">Previous</button><span id="page-number"></span><button id="next">Next</button></div>
+      </div>
+      <div class="card table-wrap"><table><thead id="table-head"></thead><tbody id="table-body"></tbody></table><p id="empty" class="muted">No records yet.</p></div>
+      <section id="ticket" class="card" hidden>
+        <div class="ticket-heading"><div><h2 id="ticket-subject"></h2><p id="ticket-owner" class="muted"></p></div><button id="ticket-status">Change status</button></div>
+        <div id="messages" aria-live="polite"></div>
+        <div class="toolbar"><button id="older">Older replies</button><button id="newer">Newer replies</button></div>
+        <form id="reply-form"><label for="reply">Reply</label><textarea id="reply" rows="4" maxlength="20000" required></textarea><button class="primary">Send reply</button></form>
+        <p id="closed-note" class="muted" hidden>This ticket is closed. Reopen it to send a reply.</p>
+      </section>
+    </main>
+  </div>
+  <dialog id="editor">
+    <form id="edit-form"><h2 id="edit-title"></h2><div id="fields"></div><p id="edit-error" class="error" role="alert"></p>
+      <div class="toolbar end"><button id="cancel-edit" type="button">Cancel</button><button class="primary" type="submit">Save</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
