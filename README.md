@@ -438,7 +438,7 @@ a site admin does not grant access to someone else's project.
 | GET / POST | `/projects/{project_id}/repositories` | List / add repositories | Member / Owner |
 | GET | `/projects/{project_id}/repositories/{repo_id}` | View repository | Member |
 | PUT / DELETE | `/projects/{project_id}/repositories/{repo_id}` | Update / remove repository | Owner |
-| GET | `/projects/{project_id}/repositories/{repo_id}/pull-requests` | Fetch one page of pull requests | Member |
+| GET | `/projects/{project_id}/repositories/{repo_id}/pull-requests` | Fetch one page of open pull requests | Member |
 | POST | `/projects/{project_id}/repositories/{repo_id}/pull-requests/{pull_number}/analyze` | Analyze a pull request with AI | Member |
 
 Create or update a project with `{"name": "My project", "description": "Optional"}`.
@@ -477,7 +477,7 @@ Repositories have no `owner_id`; the project owner manages them. URLs must use
 branch defaults to `main` when omitted.
 
 Pull requests are fetched live with the existing `GITHUB_TOKEN` in `.env`.
-The endpoint includes open, closed, and merged requests, newest first. Use
+The endpoint fetches only open pull requests, newest first. Use
 `?page=1&limit=50` to request a page; `page` starts at 1 and `limit` defaults to
 50 (maximum 100). Each API call fetches just one page from
 [GitHub's pull-request API](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests),
@@ -491,13 +491,13 @@ returns a list like:
     "number": 12,
     "name": "Fix login validation",
     "labels": ["bug", "backend"],
-    "status": "merged",
+    "status": "open",
     "url": "https://github.com/owner/backend/pull/12"
   }
 ]
 ```
 
-Labels provide the task classification; `status` is `open`, `closed`, or `merged`.
+Labels provide the task classification; listed pull requests have `status: "open"`.
 Unlabelled pull requests have `labels: []`. The token stays on the server and
 must have access to the repository, including read permission for pull requests.
 Repository IDs are checked against their project before contacting GitHub.

@@ -33,14 +33,13 @@ class PullRequestListTests(unittest.TestCase):
         query = parse_qs(urlsplit(github.call_args.args[0]).query)
         self.assertEqual(query["page"], ["3"])
         self.assertEqual(query["per_page"], ["100"])
-        self.assertEqual(query["state"], ["all"])
+        self.assertEqual(query["state"], ["open"])
 
-    def test_list_preserves_labels_and_open_closed_merged_states(self):
-        pulls = [pull_fixture(), {**pull_fixture(), "number": 13, "state": "closed"},
-                 {**pull_fixture(), "number": 14, "state": "closed", "merged_at": "2026-11-20T00:00:00Z"}]
+    def test_open_list_preserves_title_labels_and_url(self):
+        pulls = [pull_fixture()]
         with patch("github_api.github_get", return_value=pulls):
             result = fetch_pull_requests("https://github.com/example/backend")
-        self.assertEqual([pull["status"] for pull in result], ["open", "closed", "merged"])
+        self.assertEqual(result[0]["status"], "open")
         self.assertEqual(result[0]["labels"], ["bug"])
         self.assertEqual(result[0]["name"], pulls[0]["title"])
         self.assertEqual(result[0]["url"], pulls[0]["html_url"])
