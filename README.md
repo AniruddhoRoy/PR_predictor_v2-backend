@@ -50,7 +50,7 @@ Interactive API documentation is available at http://127.0.0.1:8000/docs.
 | `/plan` | `routes/plan.py` |
 | `/redeem` | `routes/redeem.py` |
 
-The `/auth`, `/llms`, `/prompts`, `/projects`, `/plan`, and `/redeem` endpoints are described below. The other prefixes have a simple
+The `/auth`, `/llms`, `/prompts`, `/projects`, `/queries`, `/plan`, and `/redeem` endpoints are described below. The other prefixes have a simple
 GET endpoint returning their name, such as
 `GET /user` returning `{"route": "user"}`. Add related endpoints inside each
 module; for example, `@router.get("/profile")` in `routes/user.py` serves
@@ -183,8 +183,8 @@ For create and update, send:
 
 `name`, `prompt`, and `use_for` are required. `use_for` accepts `PR` or `SQL`.
 The description defaults to `null`, `is_active` to `true`, and `in_use` to `false`.
-Admins can set `in_use` to mark a prompt for future use. The flag is only stored;
-prompts are not used in LLM requests yet. Users cannot list, view, create, or
+SQL generation internally selects a random prompt with `use_for: "SQL"`,
+`in_use: true`, and `is_active: true`. Users cannot select, list, view, create, or
 edit prompts. The creator comes from the admin's token and stays unchanged
 when a prompt is edited. Admins can view and edit inactive prompts too.
 
@@ -193,6 +193,121 @@ For an existing database, add the field without resetting it:
 ```sql
 ALTER TABLE prompts ADD COLUMN in_use BOOLEAN NOT NULL DEFAULT FALSE AFTER is_active;
 ```
+
+## Database connections and queries
+
+All `/queries` endpoints require login and membership in the connection's
+project. Connections currently support **MySQL**. Members can add connections,
+generate or execute queries, and share saved queries. Only the creator or project
+owner can update or delete a connection or saved query. Being a site admin does
+not grant access to another person's project.
+
+| Method | Endpoint | Action |
+| --- | --- | --- |
+| GET | `/queries/connections?project_id=...` | List project connections |
+| POST | `/queries/connections` | Add a connection |
+| GET / PUT / DELETE | `/queries/connections/{id}` | View / edit / delete connection |
+| GET | `/queries/connections/{id}/schema` | Read table columns and foreign keys |
+| POST | `/queries/connections/{id}/generate` | Generate SQL for review |
+| POST | `/queries/connections/{id}/execute` | Execute SQL and record a run |
+| GET / POST | `/queries/connections/{id}/saved` | List / save queries |
+| GET / PUT / DELETE | `/queries/saved/{id}` | View / edit / delete saved query |
+| POST | `/queries/saved/{id}/execute` | Execute the stored query; no body needed |
+| GET | `/queries/connections/{id}/runs?saved_query_id=...` | Read run history; saved query filter is optional |
+| GET | `/queries/runs/{id}` | Read one run and its result |
+
+Add a connection with:
+
+```json
+{
+  "project_id": "project-uuid",
+  "name": "App database",
+  "database_type": "mysql",
+  "host": "127.0.0.1",
+  "port": 3306,
+  "database_name": "my_app",
+  "user_name": "app_user",
+  "password": "database-password"
+}
+```
+
+Passwords are stored unchanged in `db_connections.password` and omitted from API
+responses. PUT uses the same settings except `project_id`; ownership and project
+cannot be changed. Omitting `password` or sending `null` keeps it; `""` clears it.
+GET schema also checks that the credentials work. Use a database account limited
+to the intended database and its SELECT, INSERT, UPDATE, and DELETE operations.
+
+Generate SQL with:
+
+```json
+{"llm_id": "model-uuid", "message": "Show the ten most recent orders"}
+```
+
+First, an admin must create an active prompt through `/prompts` with
+`use_for: "SQL"` and `in_use: true`, for example:
+
+```json
+{"name": "SQL generator", "prompt": "Write SQL that answers the request using the supplied database schema.", "use_for": "SQL", "in_use": true}
+```
+
+The server reads schema metadata (no table rows), selects an active SQL prompt
+marked `in_use`, and sends the schema and request to the chosen model. Users may
+choose their own active model or an active admin-owned model. The response has
+`sql_code`, `llm_id`, `cost`, and `usage_limit`; it does **not** execute or save the
+SQL. Admin models cost 3 credits; personal models cost no app credits. Missing
+SQL configuration returns 409. Invalid model output and provider failures return
+502 and roll back the credit charge.
+
+After reviewing or editing the SQL, execute it with a separate request:
+
+```json
+{"sql_code": "SELECT id, total FROM orders ORDER BY id DESC LIMIT 10", "llm_id": "model-uuid"}
+```
+
+`llm_id` is optional attribution for the run. Execution does not call the model
+or charge credits. To save a query, POST to the connection's `/saved` endpoint:
+
+```json
+{"name": "Recent orders", "description": "Quick access", "sql_code": "SELECT id, total FROM orders ORDER BY id DESC LIMIT 10"}
+```
+
+Only a single SELECT, INSERT, UPDATE, or DELETE statement is accepted, including
+when saving or executing manually edited SQL. Validation uses
+[SQLGlot's MySQL parser](https://sqlglot.com/). Multiple statements, other
+databases, schema changes, file operations, locking reads, variables, and custom
+functions are rejected. SQL syntax and database permissions are also checked by
+MySQL when the query executes.
+
+Execution returns a run with `status`, `executed_by`, `executed_by_name`,
+`executed_at`, the SQL snapshot, `saved_query_id`, `result_json`, and
+`error_message`. A run resource is created with HTTP 201 even when its query
+fails; check `status` for `succeeded` or `failed`. Invalid SQL rejected before
+execution returns 422 without creating a run. Results contain `columns`, `rows`
+(arrays matching those columns), `row_count`, `affected_rows`, and `truncated`.
+SELECT results are capped at 500 rows and results over 2 MB fail; use a smaller
+projection or LIMIT. Decimal values are strings and binary values are base64.
+
+The project owner can see every member's run results and timestamps. Other
+members see only their own runs. Saved query responses include `run_count`: all
+attempts for the project owner, or the caller's attempts for other members,
+including failed executions. History supports `limit` (1-100, default 50) and
+`offset`. Editing a saved query leaves past SQL and results unchanged. Deleting
+a connection with saved queries/runs, or a saved query with runs, returns 409 to
+preserve history. Deleting the entire project removes its connections, queries,
+and history, without changing the external database.
+
+External writes commit on success and roll back on failure for transactional
+tables. Connection/read/write timeouts and SELECT/lock time limits are set. The
+external write and the app's history update use separate databases; if a network
+failure leaves a run unfinished, check the target before retrying a write.
+
+For an existing installation, run `migrate_queries.sql` against the app database
+once. It renames `encrypted_password` to `password`, preserves its contents, and
+assigns existing connections to their project's owner. Previously encrypted
+values, if any, must be replaced with actual passwords. New installations get
+these columns from `initdb.py` and the schema file.
+
+Run SQL validation tests with `python -m unittest discover -s tests -v`.
 
 ## Projects
 

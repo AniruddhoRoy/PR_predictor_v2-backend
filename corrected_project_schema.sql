@@ -206,19 +206,22 @@ CREATE TABLE messages (
 CREATE TABLE db_connections (
   id CHAR(36) NOT NULL,
   project_id CHAR(36) NOT NULL,
+  created_by CHAR(36) NOT NULL,
   name VARCHAR(150) NOT NULL,
   database_type VARCHAR(32) NOT NULL,
   host VARCHAR(255) NOT NULL,
   port SMALLINT UNSIGNED NOT NULL,
   database_name VARCHAR(128) NOT NULL,
   user_name VARCHAR(128) NOT NULL,
-  encrypted_password TEXT NULL,
+  password TEXT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_db_connection_project_name (project_id, name),
   CONSTRAINT fk_db_connections_project FOREIGN KEY (project_id)
     REFERENCES projects (id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT fk_db_connections_creator FOREIGN KEY (created_by)
+    REFERENCES users (id) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT chk_db_connections_port CHECK (port BETWEEN 1 AND 65535)
 ) ENGINE=InnoDB;
 
