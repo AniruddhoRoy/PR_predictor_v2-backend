@@ -50,11 +50,8 @@ Interactive API documentation is available at http://127.0.0.1:8000/docs.
 | `/plan` | `routes/plan.py` |
 | `/redeem` | `routes/redeem.py` |
 
-The `/auth`, `/support`, `/llms`, `/prompts`, `/projects`, `/conversation`, `/queries`, `/plan`, and `/redeem` endpoints are described below. The other prefixes have a simple
-GET endpoint returning their name, such as
-`GET /user` returning `{"route": "user"}`. Add related endpoints inside each
-module; for example, `@router.get("/profile")` in `routes/user.py` serves
-`/user/profile`.
+The endpoints above are described below, except `/user`, which currently has a
+simple GET endpoint returning `{"route": "user"}`.
 
 ## Authentication
 
@@ -475,6 +472,58 @@ ALTER TABLE repositories
   DROP INDEX idx_repositories_owner,
   DROP COLUMN owner_id;
 ```
+
+## Tasks
+
+All task endpoints require a bearer token. Users can create, view, update, and
+delete their own private tasks. Every current project member can view project
+tasks, but only the project owner (manager) can create, update, or delete them.
+Being an assignee or site admin does not grant project-task management rights.
+
+| Method | Endpoint | Action |
+| --- | --- | --- |
+| GET | `/task` | List your private tasks |
+| GET | `/task?project_id=...` | List a project's tasks; members only |
+| POST | `/task` | Create a private or project task |
+| GET | `/task/{task_id}` | View an accessible task |
+| PUT | `/task/{task_id}` | Update a task you manage |
+| DELETE | `/task/{task_id}` | Delete a task you manage |
+
+Create a private task with:
+
+```json
+{"title": "Prepare demo", "description": "Review the main flows", "priority": "high"}
+```
+
+Private tasks are automatically owned by and assigned to the caller. They cannot
+be assigned to another user or linked to a repository. Other users, including
+admins, cannot see them.
+
+The project manager creates a project task by adding `project_id`:
+
+```json
+{"title": "Fix login", "project_id": "project-uuid", "assignee_id": "member-uuid", "repo_id": "repository-uuid"}
+```
+
+`assignee_id` and `repo_id` are optional. The assignee must be a current project
+member, and the repository must belong to the same project. An unassigned
+project task is still visible to every project member.
+
+`title` is required and must be nonblank, with at most 255 characters.
+`description` defaults to `null`. Status accepts `todo` (default), `in_progress`,
+`blocked`, `done`, or `cancelled`. Priority accepts `low`, `medium` (default),
+`high`, or `urgent`. Marking a task `done` sets `completed_at`; editing an already
+done task preserves that time, and switching to another status clears it.
+
+PUT replaces the editable fields and requires `title`. Omitted fields use the
+defaults above; omitted project assignments/repository links are cleared. The
+creator and private/project scope cannot be changed. The server determines
+`created_by` and `is_personal`.
+
+Lists accept `status`, `limit` (1-100, default 50), and `offset`, and return newest
+tasks first. Inaccessible or missing tasks return 404; a project member trying
+to manage tasks without being the owner receives 403. Invalid assignments or
+repository links return 400. Removed members lose access to project tasks.
 
 ## Support tickets and messages
 
