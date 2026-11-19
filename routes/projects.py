@@ -1,14 +1,17 @@
+import json
 from datetime import date
 from typing import Literal
 from uuid import uuid4
 
 import pymysql
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from database import get_db
-from github_api import fetch_pull_requests, github_repository
+from github_api import fetch_pull_request, fetch_pull_requests, github_repository
+from llm_api import generate_text
 from routes.auth import get_current_user
+from routes.llms import visible_model
 
 router = APIRouter()
 
@@ -48,6 +51,10 @@ class Repository(BaseModel):
     @classmethod
     def check_github_url(cls, value):
         return "https://github.com/" + github_repository(value)
+
+
+class AnalyzePullRequest(BaseModel):
+    llm_id: str = Field(min_length=1, max_length=36)
 
 
 def project_member(project_id: str, user=Depends(get_current_user), db=Depends(get_db)):
@@ -368,3 +375,45 @@ def delete_repository(repo_id: str, project=Depends(project_owner), db=Depends(g
 @router.get("/{project_id}/repositories/{repo_id}/pull-requests")
 def list_pull_requests(repository=Depends(get_repository)):
     return fetch_pull_requests(repository["repo_url"])
+
+
+@router.post("/{project_id}/repositories/{repo_id}/pull-requests/{pull_number}/analyze")
+def analyze_pull_request(data: AnalyzePullRequest, pull_number: int = Path(ge=1),
+                         repository=Depends(get_repository), user=Depends(get_current_user), db=Depends(get_db)):
+    llm = visible_model(data.llm_id, user, db)
+    if not llm["is_active"]:
+        raise HTTPException(409, "Model is inactive")
+    with db.cursor() as cursor:
+        cursor.execute("SELECT prompt FROM prompts WHERE use_for = 'PR' AND in_use = TRUE AND is_active = TRUE ORDER BY RAND() LIMIT 1")
+        prompt = cursor.fetchone()
+    if prompt is None:
+        raise HTTPException(409, "model not configured")
+    pull = fetch_pull_request(repository["repo_url"], pull_number)
+    message = json.dumps(pull)
+    if len(message.encode("utf-8")) > 2_000_000:
+        raise HTTPException(413, "Pull request is too large to analyze in one request")
+    cost = 3 if llm["is_shared"] else 0
+    try:
+        db.begin()
+        with db.cursor() as cursor:
+            if cost:
+                cursor.execute(
+                    "UPDATE ai_use_limits SET usage_limit = usage_limit - %s WHERE user_id = %s AND usage_limit >= %s",
+                    (cost, user["id"], cost),
+                )
+                if cursor.rowcount == 0:
+                    raise HTTPException(402, "At least 3 AI credits are required")
+            analysis = generate_text(llm, message, prompt["prompt"])
+            cursor.execute("SELECT usage_limit FROM ai_use_limits WHERE user_id = %s", (user["id"],))
+            balance = cursor.fetchone()
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {
+        "number": pull["number"], "url": pull["url"], "head_sha": pull["head"]["sha"],
+        "analysis": analysis, "llm_id": llm["id"], "cost": cost,
+        "usage_limit": balance["usage_limit"] if balance else 0,
+        "warnings": pull["warnings"], "files_without_patch": pull["files_without_patch"],
+        "files_with_partial_patch": pull["files_with_partial_patch"],
+    }
