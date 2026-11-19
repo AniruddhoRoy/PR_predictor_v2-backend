@@ -7,8 +7,7 @@
 --   * Store password hashes, never reversible/plaintext account passwords.
 --   * Encrypt database/LLM credentials using an external application key/KMS.
 --   * Verify authorization, project membership, and credit transfers in code.
---   * Store access/invitation code digests in code_hash.
---   * Redeem codes are stored as readable values for admin-only management.
+--   * Join codes are readable only by their project owner; redeem codes only by admins.
 
 -- initdb.py creates and selects the database configured in .env.
 -- Foreign keys on CHECK-constrained columns use ON UPDATE RESTRICT for MySQL compatibility.
@@ -76,31 +75,25 @@ CREATE TABLE projects (
 CREATE TABLE project_join_codes (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   project_id CHAR(36) NOT NULL,
-  code_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  code VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   status ENUM('active','inactive') NOT NULL DEFAULT 'active',
   created_by CHAR(36) NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  expires_at DATETIME NULL,
-  max_uses INT UNSIGNED NULL,
-  times_used INT UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_join_code_hash (code_hash),
+  UNIQUE KEY uq_join_code (code),
   UNIQUE KEY uq_join_code_id_project (id, project_id),
   KEY idx_join_codes_project_status (project_id, status),
   KEY idx_join_codes_creator (created_by),
   CONSTRAINT fk_join_codes_project FOREIGN KEY (project_id)
     REFERENCES projects (id) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT fk_join_codes_creator FOREIGN KEY (created_by)
-    REFERENCES users (id) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT chk_join_code_max CHECK (max_uses IS NULL OR max_uses >= 1),
-  CONSTRAINT chk_join_code_usage CHECK (max_uses IS NULL OR times_used <= max_uses)
+    REFERENCES users (id) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE project_members (
   id CHAR(36) NOT NULL,
   project_id CHAR(36) NOT NULL,
   user_id CHAR(36) NOT NULL,
-  role ENUM('admin','member') NOT NULL DEFAULT 'member',
   joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   join_code_id BIGINT UNSIGNED NULL,
   PRIMARY KEY (id),
@@ -118,7 +111,6 @@ CREATE TABLE project_members (
 CREATE TABLE repositories (
   id CHAR(36) NOT NULL,
   project_id CHAR(36) NOT NULL,
-  owner_id CHAR(36) NOT NULL,
   name VARCHAR(255) NOT NULL,
   repo_url VARCHAR(2048) NOT NULL,
   default_branch VARCHAR(255) NOT NULL,
@@ -127,11 +119,8 @@ CREATE TABLE repositories (
   PRIMARY KEY (id),
   UNIQUE KEY uq_repository_project_name (project_id, name),
   UNIQUE KEY uq_repository_id_project (id, project_id),
-  KEY idx_repositories_owner (owner_id),
   CONSTRAINT fk_repositories_project FOREIGN KEY (project_id)
-    REFERENCES projects (id) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT fk_repositories_owner FOREIGN KEY (owner_id)
-    REFERENCES users (id) ON DELETE RESTRICT ON UPDATE CASCADE
+    REFERENCES projects (id) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE llms (
@@ -397,7 +386,7 @@ CREATE TABLE redeem_code_usages (
 -- IMPORTANT BUSINESS RULES NOT EXPRESSIBLE BY THESE FOREIGN KEYS ALONE:
 -- 1. When creating a project, insert its owner into project_members in the same transaction.
 -- 2. Verify a user is authorized to read/post a project's messages or run its database queries.
--- 3. For joining with a code, lock/update its counter atomically and enforce expiry/status.
+-- 3. For joining with a code, check active status and record its ID on the member.
 -- 4. For redeeming a code, do an atomic bounded counter update, insert usage, and increase user limit
 --    in a single transaction; max_redemptions = 1 replaces is_one_time = true.
 -- 5. Apply paid-purchase limits exactly once, verify payment, and record refund reversals.

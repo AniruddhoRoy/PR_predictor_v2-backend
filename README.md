@@ -49,7 +49,7 @@ Interactive API documentation is available at http://127.0.0.1:8000/docs.
 | `/plan` | `routes/plan.py` |
 | `/redeem` | `routes/redeem.py` |
 
-The `/auth`, `/plan`, and `/redeem` endpoints are described below. The other prefixes have a simple
+The `/auth`, `/projects`, `/plan`, and `/redeem` endpoints are described below. The other prefixes have a simple
 GET endpoint returning their name, such as
 `GET /user` returning `{"route": "user"}`. Add related endpoints inside each
 module; for example, `@router.get("/profile")` in `routes/user.py` serves
@@ -88,6 +88,118 @@ been generated for this checkout. For a new checkout, generate one with
 
 To log out, discard the token on the client. Existing tokens remain valid
 until their one-hour expiry, including after a password change.
+
+## Projects
+
+All project endpoints require your bearer token. The creator becomes the project
+owner and a member in one transaction. Only `projects.owner_id` can manage a
+project; other members are employees. There is no member `role` field, and being
+a site admin does not grant access to someone else's project.
+
+| Method | Endpoint | Action | Access |
+| --- | --- | --- | --- |
+| GET | `/projects` | List your projects | Logged-in user |
+| POST | `/projects` | Create a project | Logged-in user |
+| GET | `/projects/{project_id}` | View project | Member |
+| PUT / DELETE | `/projects/{project_id}` | Update / delete project | Owner |
+| GET | `/projects/{project_id}/users?q=alice` | Search users by name or email | Owner |
+| GET | `/projects/{project_id}/members` | List members | Member |
+| POST | `/projects/{project_id}/members` | Add a user | Owner |
+| DELETE | `/projects/{project_id}/members/{user_id}` | Remove a member | Owner |
+| GET / POST | `/projects/{project_id}/join-codes` | List / create join codes | Owner |
+| PUT | `/projects/{project_id}/join-codes/{code_id}` | Change a code or its status | Owner |
+| POST | `/projects/join` | Join with an active code | Logged-in user |
+| GET / POST | `/projects/{project_id}/repositories` | List / add repositories | Member / Owner |
+| GET | `/projects/{project_id}/repositories/{repo_id}` | View repository | Member |
+| PUT / DELETE | `/projects/{project_id}/repositories/{repo_id}` | Update / remove repository | Owner |
+| GET | `/projects/{project_id}/repositories/{repo_id}/pull-requests` | Fetch all pull requests | Member |
+
+Create or update a project with `{"name": "My project", "description": "Optional"}`.
+Optional fields are `status` (`planned`, `active`, `on_hold`, `completed`, or
+`archived`, default `planned`), `start_date`, and `deadline` (`YYYY-MM-DD`).
+The deadline cannot be before the start date. Ownership comes from the token
+and cannot be changed through these endpoints. PUT requests replace editable
+fields, using defaults for omitted optional fields.
+
+Search returns up to 50 users who are not already project members, including
+their `id`, `full_name`, and `email`. Add a search result with `{"user_id": "..."}`.
+Directly added members have `join_code_id: null`; the initial owner does too.
+The owner cannot be removed. Duplicate membership returns HTTP 409.
+
+Create a join code with `{"code": "TEAM-ABC", "status": "active"}`. The owner
+can view the code to share it, and use PUT to change its status to `inactive`.
+Codes are case-sensitive, with surrounding whitespace ignored. They have no
+expiry, usage counter, or maximum uses. Join with `POST /projects/join` and
+`{"code": "TEAM-ABC"}`. Membership records the code's ID. Deactivating a code
+prevents new joins and keeps existing members. Codes are kept for membership
+history; deactivate unwanted codes instead of deleting them.
+
+Each project can have multiple repositories. Add or update one with:
+
+```json
+{
+  "name": "backend",
+  "repo_url": "https://github.com/owner/backend",
+  "default_branch": "main"
+}
+```
+
+Names such as `frontend`, `backend`, and `api` must be unique within a project.
+Repositories have no `owner_id`; the project owner manages them. URLs must use
+`https://github.com/owner/repository`; a trailing `.git` is accepted. The default
+branch defaults to `main` when omitted.
+
+Pull requests are fetched live with the existing `GITHUB_TOKEN` in `.env`.
+The endpoint requests all states and follows pagination through
+[GitHub's pull-request API](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests).
+It returns a list like:
+
+```json
+[
+  {
+    "number": 12,
+    "name": "Fix login validation",
+    "labels": ["bug", "backend"],
+    "status": "merged",
+    "url": "https://github.com/owner/backend/pull/12"
+  }
+]
+```
+
+Labels provide the task classification; `status` is `open`, `closed`, or `merged`.
+Unlabelled pull requests have `labels: []`. The token stays on the server and
+must have access to the repository, including read permission for pull requests.
+Repository IDs are checked against their project before contacting GitHub.
+
+Deleting a project removes all its stored data: tasks, project messages,
+memberships, join codes, repository links, AI reviews, database-connection
+settings, saved queries, and query runs. The owner-only endpoint deletes the
+child records first and commits everything together; any failure rolls back
+the entire deletion. User accounts, shared LLM configurations, personal
+messages/tasks, and other projects are preserved.
+
+Removing an individual member with assigned tasks or an individual repository
+with tasks/reviews still returns HTTP 409.
+
+For the previous schema, this one-time update removes the unused fields. The
+join-code conversion below is for an empty join-code table, as in this checkout;
+original code values must be restored first when migrating old hashed codes.
+
+```sql
+ALTER TABLE project_join_codes
+  DROP CHECK chk_join_code_max,
+  DROP CHECK chk_join_code_usage,
+  DROP COLUMN expires_at,
+  DROP COLUMN max_uses,
+  DROP COLUMN times_used,
+  CHANGE COLUMN code_hash code VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  RENAME INDEX uq_join_code_hash TO uq_join_code;
+ALTER TABLE project_members DROP COLUMN role;
+ALTER TABLE repositories
+  DROP FOREIGN KEY fk_repositories_owner,
+  DROP INDEX idx_repositories_owner,
+  DROP COLUMN owner_id;
+```
 
 ## Plans
 
