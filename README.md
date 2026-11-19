@@ -176,14 +176,23 @@ For create and update, send:
   "prompt": "Review the pull request and explain the main risks.",
   "use_for": "PR",
   "description": "Optional description",
-  "is_active": true
+  "is_active": true,
+  "in_use": false
 }
 ```
 
 `name`, `prompt`, and `use_for` are required. `use_for` accepts `PR` or `SQL`.
-The description defaults to `null` and `is_active` to `true`. The creator comes
-from the admin's token and stays unchanged when a prompt is edited. Admins can
-view and edit inactive prompts too.
+The description defaults to `null`, `is_active` to `true`, and `in_use` to `false`.
+Admins can set `in_use` to mark a prompt for future use. The flag is only stored;
+prompts are not used in LLM requests yet. Users cannot list, view, create, or
+edit prompts. The creator comes from the admin's token and stays unchanged
+when a prompt is edited. Admins can view and edit inactive prompts too.
+
+For an existing database, add the field without resetting it:
+
+```sql
+ALTER TABLE prompts ADD COLUMN in_use BOOLEAN NOT NULL DEFAULT FALSE AFTER is_active;
+```
 
 ## Projects
 

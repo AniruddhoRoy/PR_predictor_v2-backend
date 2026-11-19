@@ -16,6 +16,7 @@ class Prompt(BaseModel):
     use_for: Literal["PR", "SQL"]
     description: str | None = None
     is_active: bool = True
+    in_use: bool = False
 
 
 @router.get("")
@@ -40,9 +41,9 @@ def create_prompt(data: Prompt, user=Depends(get_current_user), db=Depends(get_d
     prompt_id = str(uuid4())
     with db.cursor() as cursor:
         cursor.execute(
-            "INSERT INTO prompts (id, name, description, prompt, created_by, is_active, use_for) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            (prompt_id, data.name.strip(), data.description, data.prompt, user["id"], data.is_active, data.use_for),
+            "INSERT INTO prompts (id, name, description, prompt, created_by, is_active, in_use, use_for) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            (prompt_id, data.name.strip(), data.description, data.prompt, user["id"], data.is_active, data.in_use, data.use_for),
         )
     return get_prompt(prompt_id, db)
 
@@ -51,7 +52,7 @@ def create_prompt(data: Prompt, user=Depends(get_current_user), db=Depends(get_d
 def update_prompt(prompt_id: str, data: Prompt, db=Depends(get_db)):
     with db.cursor() as cursor:
         cursor.execute(
-            "UPDATE prompts SET name = %s, description = %s, prompt = %s, is_active = %s, use_for = %s WHERE id = %s",
-            (data.name.strip(), data.description, data.prompt, data.is_active, data.use_for, prompt_id),
+            "UPDATE prompts SET name = %s, description = %s, prompt = %s, is_active = %s, in_use = %s, use_for = %s WHERE id = %s",
+            (data.name.strip(), data.description, data.prompt, data.is_active, data.in_use, data.use_for, prompt_id),
         )
     return get_prompt(prompt_id, db)
