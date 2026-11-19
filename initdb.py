@@ -1,39 +1,46 @@
-"""Reset the database and add the admin, plans, prompts, and configured Gemini model."""
+"""Initialize an empty database, or reset it, and add starter data."""
 
+import argparse
 import os
 from pathlib import Path
 from uuid import uuid4
 
 import pymysql
 from argon2 import PasswordHasher
-from dotenv import load_dotenv
 from pymysql.constants import CLIENT
 
+from database import connection_settings
 from llm_api import GEMINI_SERVER_URL
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--create-only", action="store_true", help="Initialize an existing empty database without dropping it")
+    args = parser.parse_args()
+    if args.create_only and not os.environ.get("ADMIN_PASSWORD"):
+        parser.error("Set ADMIN_PASSWORD before initializing a new deployment")
+
     folder = Path(__file__).resolve().parent
-    load_dotenv(folder / ".env")
-    database = os.environ["MYSQL_DATABASE"].replace("`", "``")
+    settings = connection_settings()
+    database = settings["database"].replace("`", "``")
+    if not args.create_only:
+        settings.pop("database")
     sql = (folder / "corrected_project_schema.sql").read_text(encoding="utf-8-sig")
 
     with pymysql.connect(
-        host=os.environ["MYSQL_HOST"],
-        port=int(os.environ["MYSQL_PORT"]),
-        user=os.environ["MYSQL_USER"],
-        password=os.environ["MYSQL_PASSWORD"],
-        charset="utf8mb4",  #! dont remove it
-        autocommit=True,
+        **settings,
         client_flag=CLIENT.MULTI_STATEMENTS,
     ) as connection:
         with connection.cursor() as cursor:
-            # 1. Delete and recreate the database.
-            cursor.execute(f"DROP DATABASE IF EXISTS `{database}`")
-            cursor.execute(
-                f"CREATE DATABASE `{database}` CHARACTER SET utf8mb4"
-            )
-            cursor.execute(f"USE `{database}`")
+            # 1. Keep an empty managed database, or explicitly reset it.
+            if args.create_only:
+                cursor.execute("SHOW TABLES")
+                if cursor.fetchone():
+                    raise SystemExit("Database is not empty; no changes made.")
+            else:
+                cursor.execute(f"DROP DATABASE IF EXISTS `{database}`")
+                cursor.execute(f"CREATE DATABASE `{database}` CHARACTER SET utf8mb4")
+                cursor.execute(f"USE `{database}`")
 
             # 2. Run the SQL file.
             cursor.execute(sql)
@@ -47,7 +54,7 @@ def main():
                     admin_id,
                     "Aniruddho Roy",
                     "aniruddho71@gmail.com",
-                    PasswordHasher().hash("LocalAdmin!9q2V7m4R"),
+                    PasswordHasher().hash(os.environ.get("ADMIN_PASSWORD") or "LocalAdmin!9q2V7m4R"),
                 ),
             )
 
@@ -100,7 +107,7 @@ def main():
                 ),
             )
 
-    print("Database reset, admin, plans, and SQL/PR prompts added, and Gemini configured when available.")
+    print("Database initialized; admin, plans, SQL/PR prompts, and configured Gemini model added.")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,72 @@
 
 A minimal FastAPI server with a health check and separate route modules.
 
-## Run
+## Backend-only Docker image and Render
+
+The backend can use an external MySQL database without running a MySQL
+container. `DATABASE_URL` takes priority over the separate `MYSQL_*` settings.
+The supplied Aiven URL is saved in the ignored `.env` file. `.env.render`
+contains only the runtime secrets to import into Render; it is also ignored.
+Neither file is copied into the image. `.env.example` shows the variable names
+without real credentials.
+
+Build the backend image:
+
+```sh
+docker build --platform linux/amd64 -t pr-predictor-backend:render .
+```
+
+To run that image locally, first stop any backend already using port 8001:
+
+```sh
+docker compose stop backend
+docker run --rm --env-file .env.render -p 127.0.0.1:8001:8001 pr-predictor-backend:render
+```
+
+For Render:
+
+1. Push the `delete` branch to your Git repository.
+2. Create a **Web Service**, connect the repository, select branch `delete`,
+   choose the **Docker** runtime, and use `./Dockerfile`.
+3. Add the environment values from your local `.env.render`: `DATABASE_URL`,
+   `JWT_SECRET`, and `GITHUB_TOKEN`. Keep them in Render's environment settings.
+4. Set the health check path to `/health`. Leave the Docker command empty so
+   the image runs `python run.py`.
+
+The image binds to `0.0.0.0` and uses Render's `PORT`. Locally it defaults to
+8001. Render builds its own copy of this backend-only image from the Dockerfile;
+there is no MySQL service to deploy. The admin page is `/admin` and API docs
+are `/docs` on the Render service URL. See the official
+[Docker deployment](https://render.com/docs/docker) and
+[port binding](https://render.com/docs/web-services#port-binding) instructions.
+
+Alternatively, create a Render Blueprint from `render.yaml`; it defines one
+Docker web service, asks for the database URL and GitHub token, and generates
+the JWT signing secret. Keep the same JWT secret across redeploys to preserve
+existing login sessions.
+
+`ssl-mode=REQUIRED` in the Aiven URL enables encrypted MySQL connections.
+For certificate and hostname verification, use `ssl-mode=VERIFY_IDENTITY`
+and set `MYSQL_SSL_CA` to the path of your Aiven CA certificate, such as a
+Render secret file at `/etc/secrets/ca.pem`.
+
+## Initialize a new Aiven database once
+
+Set `ADMIN_PASSWORD` in the ignored `.env` file, then run:
+
+```sh
+python initdb.py --create-only
+```
+
+This creates the project tables and starter data only when the selected database
+is empty. It refuses to change a database that already has tables. The admin
+email is `aniruddho71@gmail.com`; its deployment password is `ADMIN_PASSWORD`
+in `.env`. If `GEMINI_TOKEN` and `GEMINI_MODEL` are present, initialization also
+adds the shared Gemini model. The API reads model keys from MySQL afterward.
+
+Server startup never runs initialization or resets the database.
+
+## Local backend and MySQL with Compose
 
 Start the backend and MySQL with Docker Compose:
 
@@ -12,7 +77,8 @@ docker compose up -d --build --wait
 
 The API and JavaFX client use http://127.0.0.1:8001. The admin page is at
 http://127.0.0.1:8001/admin. The backend reads `.env` at runtime; the file is
-excluded from the Docker image. Inside Docker, it connects to `mysql:3306`.
+excluded from the Docker image. Compose clears `DATABASE_URL` and connects to
+its local database at `mysql:3306`.
 Workbench still connects to `127.0.0.1:3308`.
 
 Startup uses the existing database and does not run `initdb.py`. Use the reset
@@ -35,7 +101,8 @@ python -m pip install -r requirements.txt
 python run.py
 ```
 
-The server listens at http://127.0.0.1:8001.
+The server listens at http://127.0.0.1:8001 and uses `DATABASE_URL` from `.env`
+when set, including the Aiven database configured for this checkout.
 
 For a direct Python run, choose another port using `PORT` if needed. In PowerShell:
 
@@ -932,19 +999,23 @@ The API health endpoint is independent of the database.
 
 ## Reset and initialize the database
 
-**This deletes the entire database named by `MYSQL_DATABASE`, including all
-existing tables and data.** It then loads all 20 tables from
+**Running `initdb.py` without `--create-only` deletes the entire database
+selected by `DATABASE_URL`, or by `MYSQL_DATABASE` when the URL is empty,
+including all existing tables and data.** It then loads all 20 tables from
 `corrected_project_schema.sql`, creates the admin account below, adds the three
 dummy plans listed above, saves enabled SQL and PR prompts, and adds the shared Gemini
 model when configured.
 
 ```sh
-python -m pip install -r requirements.txt
-docker compose up -d --wait mysql
-python initdb.py
+docker compose up -d --build --wait
+docker compose exec backend python initdb.py
 ```
 
-The script reads the MySQL connection details from `.env`, recreates the
+The commands above reset the local Compose database. For Aiven, use the
+non-destructive empty-database initialization instructions above; do not add
+the reset command to Render's startup command.
+
+The script reads the same MySQL connection settings as the API, recreates the
 configured database, runs `corrected_project_schema.sql`, and inserts the admin,
 dummy plans, SQL and PR prompts, and configured Gemini model.
 The SQL file contains the table definitions; database creation is handled by
@@ -953,12 +1024,13 @@ comply with [MySQL's CHECK constraint restrictions](https://dev.mysql.com/worklo
 
 ### Development admin account
 
-Every reset creates this account in `users` with `is_admin = TRUE`:
+Every initialization creates this account in `users` with `is_admin = TRUE`:
 
 - Name: `Aniruddho Roy`
 - Email: `aniruddho71@gmail.com`
-- Password: `LocalAdmin!9q2V7m4R`
+- Password: the value of `ADMIN_PASSWORD` when set. Local reset runs without
+  that variable fall back to the development password `LocalAdmin!9q2V7m4R`.
 
 Only an [Argon2id password hash](https://argon2-cffi.readthedocs.io/en/stable/howto.html)
-is stored in MySQL. To change the admin credentials, edit the admin insert in
-`initdb.py` and update this README.
+is stored in MySQL. New deployments require `ADMIN_PASSWORD` when using
+`--create-only`. After initialization, change the password through the auth API.

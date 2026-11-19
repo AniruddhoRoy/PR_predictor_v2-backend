@@ -8,6 +8,7 @@ services:
     environment:
       HOST: 0.0.0.0
       PORT: "8001"
+      DATABASE_URL: "" # Compose keeps using its local MySQL service.
       MYSQL_HOST: mysql
       MYSQL_PORT: "3306"
     ports:
