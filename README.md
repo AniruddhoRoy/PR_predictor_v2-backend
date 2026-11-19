@@ -9,12 +9,12 @@ python -m pip install -r requirements.txt
 python run.py
 ```
 
-The server listens at http://127.0.0.1:8000.
+The server listens at http://127.0.0.1:8001.
 
 If that port is in use, choose another port using `PORT`. In PowerShell:
 
 ```powershell
-$env:PORT = "8001"
+$env:PORT = "8002"
 python run.py
 ```
 
@@ -28,13 +28,13 @@ Use the chosen port in the URLs below.
 {"status": "ok"}
 ```
 
-Try it with `curl http://127.0.0.1:8000/health`.
+Try it with `curl http://127.0.0.1:8001/health`.
 
-Interactive API documentation is available at http://127.0.0.1:8000/docs.
+Interactive API documentation is available at http://127.0.0.1:8001/docs.
 
 ## Admin web pages
 
-Open http://127.0.0.1:8000/admin after starting the server. Sign in with an admin
+Open http://127.0.0.1:8001/admin after starting the server. Sign in with an admin
 account to manage users, plans, redeem codes, prompts, shared models, and support
 tickets. Support replies refresh every five seconds; admins can change ticket
 status and reply to users. Prompt management supports creation and editing.
