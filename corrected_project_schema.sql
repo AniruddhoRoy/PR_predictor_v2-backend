@@ -5,7 +5,7 @@
 --   * Generate UUID strings for CHAR(36) primary keys.
 --   * Store DATETIME values in UTC, and set DB session time_zone = '+00:00'.
 --   * Store password hashes, never reversible/plaintext account passwords.
---   * Encrypt database/LLM credentials using an external application key/KMS.
+--   * LLM API keys are stored as plain text and are not included in API responses.
 --   * Verify authorization, project membership, and credit transfers in code.
 --   * Join codes are readable only by their project owner; redeem codes only by admins.
 
@@ -128,7 +128,7 @@ CREATE TABLE llms (
   owner_id CHAR(36) NOT NULL,
   model VARCHAR(191) NOT NULL,
   server_url VARCHAR(2048) NOT NULL,
-  encrypted_api_key TEXT NOT NULL,
+  api_key TEXT NOT NULL,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

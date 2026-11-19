@@ -1,4 +1,4 @@
-"""Reset the MySQL database, run the schema, and add an admin and dummy plans."""
+"""Reset the database and add the admin, dummy plans, and configured Gemini model."""
 
 import os
 from pathlib import Path
@@ -8,6 +8,8 @@ import pymysql
 from argon2 import PasswordHasher
 from dotenv import load_dotenv
 from pymysql.constants import CLIENT
+
+from llm_api import GEMINI_SERVER_URL
 
 
 def main():
@@ -37,11 +39,12 @@ def main():
             cursor.execute(sql)
 
             # 3. Create the admin user.
+            admin_id = str(uuid4())
             cursor.execute(
                 "INSERT INTO users (id, full_name, email, password_hash, is_admin) "
                 "VALUES (%s, %s, %s, %s, TRUE)",
                 (
-                    str(uuid4()),
+                    admin_id,
                     "Aniruddho Roy",
                     "aniruddho71@gmail.com",
                     PasswordHasher().hash("LocalAdmin!9q2V7m4R"),
@@ -60,7 +63,14 @@ def main():
                     (str(uuid4()), name, added_limits, cost),
                 )
 
-    print("Database reset, admin user created, and dummy plans added.")
+            # 5. Add the admin's shared Gemini model when configured in .env.
+            if os.environ.get("GEMINI_TOKEN") and os.environ.get("GEMINI_MODEL"):
+                cursor.execute(
+                    "INSERT INTO llms (id, owner_id, model, server_url, api_key) VALUES (%s, %s, %s, %s, %s)",
+                    (str(uuid4()), admin_id, os.environ["GEMINI_MODEL"], GEMINI_SERVER_URL, os.environ["GEMINI_TOKEN"]),
+                )
+
+    print("Database reset, admin and plans added, and Gemini configured when available.")
 
 
 if __name__ == "__main__":

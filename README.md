@@ -43,13 +43,14 @@ Interactive API documentation is available at http://127.0.0.1:8000/docs.
 | `/support` | `routes/support.py` |
 | `/projects` | `routes/projects.py` |
 | `/llms` | `routes/llms.py` |
+| `/prompts` | `routes/prompts.py` |
 | `/conversation` | `routes/conversation.py` |
 | `/queries` | `routes/queries.py` |
 | `/task` | `routes/task.py` |
 | `/plan` | `routes/plan.py` |
 | `/redeem` | `routes/redeem.py` |
 
-The `/auth`, `/projects`, `/plan`, and `/redeem` endpoints are described below. The other prefixes have a simple
+The `/auth`, `/llms`, `/prompts`, `/projects`, `/plan`, and `/redeem` endpoints are described below. The other prefixes have a simple
 GET endpoint returning their name, such as
 `GET /user` returning `{"route": "user"}`. Add related endpoints inside each
 module; for example, `@router.get("/profile")` in `routes/user.py` serves
@@ -88,6 +89,101 @@ been generated for this checkout. For a new checkout, generate one with
 
 To log out, discard the token on the client. Existing tokens remain valid
 until their one-hour expiry, including after a password change.
+
+## LLMs
+
+All LLM endpoints require a bearer token. Users can manage their own models.
+An active model whose owner has `is_admin = true` is a shared service available
+to all users. Other users' personal models are private. Model responses include
+`is_shared`; API keys are stored as plain text in `llms.api_key` and are omitted
+from every API response.
+
+| Method | Endpoint | Action |
+| --- | --- | --- |
+| GET | `/llms` | List your models and active admin-owned models |
+| POST | `/llms` | Create a model owned by you |
+| GET | `/llms/{llm_id}` | View an accessible model |
+| PUT | `/llms/{llm_id}` | Update your model |
+| DELETE | `/llms/{llm_id}` | Delete your model |
+| POST | `/llms/{llm_id}/use` | Send a message to an active, accessible model |
+
+Create a model with:
+
+```json
+{
+  "model": "gemini-3.5-flash-lite",
+  "server_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+  "api_key": "your-api-key",
+  "is_active": true
+}
+```
+
+`model` and `server_url` are required. An empty API key supports local servers
+that do not require authentication. PUT replaces the model settings, but omitting
+`api_key` (or sending `null`) keeps the existing key; sending `""` clears it.
+Only the owner may update or delete a model. Models referenced by reviews or
+query history return HTTP 409 on deletion; set `is_active` to `false` instead.
+
+The server calls `{server_url}/chat/completions`. Gemini supports this format
+through its [OpenAI-compatible API](https://aistudio.google.com/docs/openai).
+Your `GEMINI_TOKEN` and `GEMINI_MODEL` settings are in the ignored `.env` file.
+When both are set, `initdb.py` creates an active Gemini model owned by the seeded
+admin account. The configured model is `gemini-3.5-flash-lite`.
+
+Use a model with `POST /llms/{llm_id}/use` and:
+
+```json
+{"message": "Explain this pull request briefly."}
+```
+
+Example response:
+
+```json
+{"content": "Model response", "cost": 3, "usage_limit": 97}
+```
+
+Each successful admin-owned model request costs **3 AI credits**, including
+requests made by its owner. Personal models owned by regular users cost no app
+credits. The caller's balance is checked and decreased in one transaction;
+concurrent calls cannot overspend. A missing or insufficient balance returns
+HTTP 402 before contacting the provider. Provider failures return HTTP 502 and
+roll back the charge. Listing, viewing, or editing models does not charge credits.
+
+For a previous database with the old API-key column, apply:
+
+```sql
+ALTER TABLE llms CHANGE COLUMN encrypted_api_key api_key TEXT NOT NULL;
+```
+
+This renames the column; any existing encrypted values would need to be replaced
+with the original keys. The local table was empty before this update.
+
+## Prompts
+
+Only admins can create, list, view, or edit prompts. Regular users receive HTTP
+403. There is no delete endpoint; an admin can deactivate a prompt by updating it.
+
+| Method | Endpoint | Action |
+| --- | --- | --- |
+| GET / POST | `/prompts` | List / create prompts |
+| GET / PUT | `/prompts/{prompt_id}` | View / edit a prompt |
+
+For create and update, send:
+
+```json
+{
+  "name": "PR review",
+  "prompt": "Review the pull request and explain the main risks.",
+  "use_for": "PR",
+  "description": "Optional description",
+  "is_active": true
+}
+```
+
+`name`, `prompt`, and `use_for` are required. `use_for` accepts `PR` or `SQL`.
+The description defaults to `null` and `is_active` to `true`. The creator comes
+from the admin's token and stays unchanged when a prompt is edited. Admins can
+view and edit inactive prompts too.
 
 ## Projects
 
@@ -404,8 +500,8 @@ The API health endpoint is independent of the database.
 
 **This deletes the entire database named by `MYSQL_DATABASE`, including all
 existing tables and data.** It then loads all 20 tables from
-`corrected_project_schema.sql`, creates the admin account below, and adds the
-three dummy plans listed above.
+`corrected_project_schema.sql`, creates the admin account below, adds the three
+dummy plans listed above, and adds the shared Gemini model when configured.
 
 ```sh
 python -m pip install -r requirements.txt
@@ -414,8 +510,8 @@ python initdb.py
 ```
 
 The script reads the MySQL connection details from `.env`, recreates the
-configured database, runs `corrected_project_schema.sql`, and inserts the admin
-and dummy plans.
+configured database, runs `corrected_project_schema.sql`, and inserts the admin,
+dummy plans, and configured Gemini model.
 The SQL file contains the table definitions; database creation is handled by
 Python. Six foreign keys in `messages` and `tasks` use `ON UPDATE RESTRICT` to
 comply with [MySQL's CHECK constraint restrictions](https://dev.mysql.com/worklog/task/?id=929).
