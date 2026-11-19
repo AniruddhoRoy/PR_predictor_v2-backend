@@ -6,7 +6,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, HttpUrl, field_validator
 
 from database import get_db
-from llm_api import generate_text
 from routes.auth import get_current_user
 
 router = APIRouter()
@@ -42,8 +41,16 @@ class ModelResponse(ModelSettings):
     updated_at: datetime
 
 
-class ModelUse(BaseModel):
-    message: str = Field(min_length=1, max_length=20000, pattern=r"\S")
+class SharedModelResponse(BaseModel):
+    id: str
+    model: str
+    is_active: bool
+    is_shared: bool
+
+
+def public_model(llm, user):
+    response = ModelResponse if llm["owner_id"] == user["id"] else SharedModelResponse
+    return response.model_validate(llm)
 
 
 def visible_model(llm_id: str, user=Depends(get_current_user), db=Depends(get_db)):
@@ -65,7 +72,7 @@ def owned_model(llm=Depends(visible_model), user=Depends(get_current_user)):
     return llm
 
 
-@router.get("", response_model=list[ModelResponse])
+@router.get("", response_model=list[ModelResponse | SharedModelResponse])
 def list_models(user=Depends(get_current_user), db=Depends(get_db)):
     with db.cursor() as cursor:
         cursor.execute(
@@ -74,7 +81,7 @@ def list_models(user=Depends(get_current_user), db=Depends(get_db)):
             "ORDER BY l.created_at DESC, l.id DESC",
             (user["id"],),
         )
-        return cursor.fetchall()
+        return [public_model(llm, user) for llm in cursor.fetchall()]
 
 
 @router.post("", status_code=201, response_model=ModelResponse)
@@ -88,9 +95,9 @@ def create_model(data: CreateModel, user=Depends(get_current_user), db=Depends(g
     return visible_model(llm_id, user, db)
 
 
-@router.get("/{llm_id}", response_model=ModelResponse)
-def get_model(llm=Depends(visible_model)):
-    return llm
+@router.get("/{llm_id}", response_model=ModelResponse | SharedModelResponse)
+def get_model(llm=Depends(visible_model), user=Depends(get_current_user)):
+    return public_model(llm, user)
 
 
 @router.put("/{llm_id}", response_model=ModelResponse)
@@ -113,30 +120,3 @@ def delete_model(llm=Depends(owned_model), db=Depends(get_db)):
                 raise HTTPException(409, "Model has reviews or query history; deactivate it instead")
             raise
     return {"message": "Model deleted"}
-
-
-@router.post("/{llm_id}/use")
-def use_model(data: ModelUse, llm=Depends(visible_model), user=Depends(get_current_user), db=Depends(get_db)):
-    if not llm["is_active"]:
-        raise HTTPException(409, "Model is inactive")
-    cost = 3 if llm["is_shared"] else 0
-    try:
-        db.begin()
-        with db.cursor() as cursor:
-            if cost:
-                # This update also locks the balance, preventing concurrent overspending.
-                cursor.execute(
-                    "UPDATE ai_use_limits SET usage_limit = usage_limit - %s "
-                    "WHERE user_id = %s AND usage_limit >= %s",
-                    (cost, user["id"], cost),
-                )
-                if cursor.rowcount == 0:
-                    raise HTTPException(402, "At least 3 AI credits are required")
-            content = generate_text(llm, data.message)
-            cursor.execute("SELECT usage_limit FROM ai_use_limits WHERE user_id = %s", (user["id"],))
-            balance = cursor.fetchone()
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-    return {"content": content, "cost": cost, "usage_limit": balance["usage_limit"] if balance else 0}

@@ -405,6 +405,7 @@ def analyze_pull_request(data: AnalyzePullRequest, pull_number: int = Path(ge=1)
                 if cursor.rowcount == 0:
                     raise HTTPException(402, "At least 3 AI credits are required")
             analysis = generate_text(llm, message, prompt["prompt"])
+            cursor.execute("UPDATE users SET pr_analysis_count = pr_analysis_count + 1 WHERE id = %s", (user["id"],))
             cursor.execute("SELECT usage_limit FROM ai_use_limits WHERE user_id = %s", (user["id"],))
             balance = cursor.fetchone()
         db.commit()

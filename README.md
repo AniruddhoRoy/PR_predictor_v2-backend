@@ -143,6 +143,7 @@ hashes are never returned.
 | --- | --- | --- | --- |
 | GET | `/user` | List users; optional `q` searches name/email | Logged-in user |
 | GET | `/user/me/credits` | Read your current AI credit balance | Logged-in user |
+| GET | `/user/me/summary` | Read your project, model, query, and PR-analysis totals | Logged-in user |
 | GET | `/user/{user_id}` | Read basic user details | Logged-in user |
 | POST | `/user` | Create a regular user or admin | Admin |
 | PUT | `/user/{user_id}` | Update a user's profile, admin access, or password | Admin |
@@ -185,13 +186,28 @@ It returns `0` if the caller has no balance row. Reading the balance does not
 create a row or consume credits. Purchases, redeem codes, and shared-model use
 continue to update this same balance.
 
+`GET /user/me/summary` returns `total_projects`, `credits`, `owned_models`,
+`saved_queries`, `query_runs`, `successful_queries`, and `pr_analyses` for the
+current user. Projects include owned and joined projects. Query counts include
+only that user's stored runs, across projects. Saved-query counts include only
+queries created by that user.
+
+Successful PR analyses increment `users.pr_analysis_count` in the same
+transaction as the credit charge. Failed analyses do not increment it. Older
+analyses were not recorded, so their totals cannot be reconstructed. For an
+existing database, apply `migrate_account_stats.sql` once before running this
+version; fresh initialization already includes the column. This migration adds
+a counter without deleting existing data.
+
 ## LLMs
 
 All LLM endpoints require a bearer token. Users can manage their own models.
 An active model whose owner has `is_admin = true` is a shared service available
 to all users. Other users' personal models are private. Model responses include
 `is_shared`; API keys are stored as plain text in `llms.api_key` and are omitted
-from every API response.
+from every API response. Other users see only a system model's `id`, `model`,
+`is_active`, and `is_shared`. The owner also receives its server URL, owner ID,
+and creation/update timestamps.
 
 | Method | Endpoint | Action |
 | --- | --- | --- |
@@ -200,7 +216,6 @@ from every API response.
 | GET | `/llms/{llm_id}` | View an accessible model |
 | PUT | `/llms/{llm_id}` | Update your model |
 | DELETE | `/llms/{llm_id}` | Delete your model |
-| POST | `/llms/{llm_id}/use` | Send a message to an active, accessible model |
 
 Create a model with:
 
@@ -225,17 +240,8 @@ Your `GEMINI_TOKEN` and `GEMINI_MODEL` settings are in the ignored `.env` file.
 When both are set, `initdb.py` creates an active Gemini model owned by the seeded
 admin account. The configured model is `gemini-3.5-flash-lite`.
 
-Use a model with `POST /llms/{llm_id}/use` and:
-
-```json
-{"message": "Explain this pull request briefly."}
-```
-
-Example response:
-
-```json
-{"content": "Model response", "cost": 3, "usage_limit": 97}
-```
+Models can be used only through SQL generation and PR analysis. The generic
+`/llms/{llm_id}/use` endpoint has been removed.
 
 Each successful admin-owned model request costs **3 AI credits**, including
 requests made by its owner. Personal models owned by regular users cost no app

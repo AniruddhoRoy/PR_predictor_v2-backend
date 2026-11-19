@@ -40,6 +40,23 @@ def get_credits(user=Depends(get_current_user), db=Depends(get_db)):
     return {"usage_limit": balance["usage_limit"] if balance else 0}
 
 
+@router.get("/me/summary")
+def account_summary(user=Depends(get_current_user), db=Depends(get_db)):
+    with db.cursor() as cursor:
+        cursor.execute(
+            "SELECT "
+            "(SELECT COUNT(*) FROM project_members WHERE user_id = %s) AS total_projects, "
+            "(SELECT COUNT(*) FROM llms WHERE owner_id = %s) AS owned_models, "
+            "(SELECT COUNT(*) FROM saved_queries WHERE created_by = %s) AS saved_queries, "
+            "(SELECT COUNT(*) FROM query_runs WHERE executed_by = %s) AS query_runs, "
+            "(SELECT COUNT(*) FROM query_runs WHERE executed_by = %s AND status = 'succeeded') AS successful_queries, "
+            "COALESCE((SELECT usage_limit FROM ai_use_limits WHERE user_id = %s), 0) AS credits, "
+            "(SELECT pr_analysis_count FROM users WHERE id = %s) AS pr_analyses",
+            (user["id"],) * 7,
+        )
+        return cursor.fetchone()
+
+
 @router.get("/{user_id}", response_model=UserResponse)
 def get_user(user_id: str, db=Depends(get_db)):
     with db.cursor() as cursor:
