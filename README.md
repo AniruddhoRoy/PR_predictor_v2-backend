@@ -247,16 +247,17 @@ First, an admin must create an active prompt through `/prompts` with
 `use_for: "SQL"` and `in_use: true`, for example:
 
 ```json
-{"name": "SQL generator", "prompt": "Write SQL that answers the request using the supplied database schema.", "use_for": "SQL", "in_use": true}
+{"name": "SQL generator", "prompt": "Return only one MySQL SELECT, INSERT, UPDATE, or DELETE statement that answers the request using the supplied database schema. Return SQL only.", "use_for": "SQL", "in_use": true}
 ```
 
-The server reads schema metadata (no table rows), selects an active SQL prompt
-marked `in_use`, and sends the schema and request to the chosen model. Users may
+The server reads schema metadata (no table rows) and selects an active SQL prompt
+marked `in_use`. The saved prompt text is used unchanged as the system message;
+the schema and user's request are sent together as the user message. Users may
 choose their own active model or an active admin-owned model. The response has
 `sql_code`, `llm_id`, `cost`, and `usage_limit`; it does **not** execute or save the
 SQL. Admin models cost 3 credits; personal models cost no app credits. Missing
-SQL configuration returns 409. Invalid model output and provider failures return
-502 and roll back the credit charge.
+SQL configuration returns HTTP 409 with `"model not configured"`. Invalid model
+output and provider failures return 502 and roll back the credit charge.
 
 After reviewing or editing the SQL, execute it with a separate request:
 
@@ -292,9 +293,10 @@ members see only their own runs. Saved query responses include `run_count`: all
 attempts for the project owner, or the caller's attempts for other members,
 including failed executions. History supports `limit` (1-100, default 50) and
 `offset`. Editing a saved query leaves past SQL and results unchanged. Deleting
-a connection with saved queries/runs, or a saved query with runs, returns 409 to
-preserve history. Deleting the entire project removes its connections, queries,
-and history, without changing the external database.
+a saved query also deletes all its run history in the same transaction. Other
+queries and their runs are preserved. Deleting a connection with saved queries
+or runs returns 409. Deleting the entire project removes its connections,
+queries, and history, without changing the external database.
 
 External writes commit on success and roll back on failure for transactional
 tables. Connection/read/write timeouts and SELECT/lock time limits are set. The

@@ -178,13 +178,9 @@ def generate_query(data: GenerateQuery, connection=Depends(member_connection), u
         cursor.execute("SELECT prompt FROM prompts WHERE use_for = 'SQL' AND in_use = TRUE AND is_active = TRUE ORDER BY RAND() LIMIT 1")
         prompt = cursor.fetchone()
     if prompt is None:
-        raise HTTPException(409, "SQL generation is not configured")
+        raise HTTPException(409, "model not configured")
     schema = database_schema(connection)
-    system_prompt = (
-        prompt["prompt"] + "\nReturn only one MySQL SELECT, INSERT, UPDATE, or DELETE statement. "
-        "Use only the database and tables in the schema. Do not use DDL, file operations, variables, "
-        "locking reads, or custom functions. Do not explain or execute the query.\nDatabase schema:\n" + json.dumps(schema)
-    )
+    message = "Database schema:\n" + json.dumps(schema) + "\n\nRequest:\n" + data.message
     cost = 3 if llm["is_shared"] else 0
     try:
         db.begin()
@@ -196,7 +192,7 @@ def generate_query(data: GenerateQuery, connection=Depends(member_connection), u
                 )
                 if cursor.rowcount == 0:
                     raise HTTPException(402, "At least 3 AI credits are required")
-            content = generate_text(llm, data.message, system_prompt)
+            content = generate_text(llm, message, prompt["prompt"])
             try:
                 sql_code = validate_sql(content, connection["database_name"])
             except HTTPException:
@@ -294,13 +290,18 @@ def update_saved_query(data: SavedQuery, saved=Depends(member_saved_query), user
 @router.delete("/saved/{saved_query_id}")
 def delete_saved_query(saved=Depends(member_saved_query), user=Depends(get_current_user), db=Depends(get_db)):
     can_manage(saved, user)
-    with db.cursor() as cursor:
-        try:
+    try:
+        db.begin()
+        with db.cursor() as cursor:
+            cursor.execute("SELECT id FROM saved_queries WHERE id = %s FOR UPDATE", (saved["id"],))
+            if cursor.fetchone() is None:
+                raise HTTPException(404, "Saved query not found")
+            cursor.execute("DELETE FROM query_runs WHERE saved_query_id = %s", (saved["id"],))
             cursor.execute("DELETE FROM saved_queries WHERE id = %s", (saved["id"],))
-        except pymysql.IntegrityError as error:
-            if error.args[0] == 1451:
-                raise HTTPException(409, "Saved query has run history")
-            raise
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     return {"message": "Saved query deleted"}
 
 
