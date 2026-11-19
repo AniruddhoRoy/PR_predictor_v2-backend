@@ -50,7 +50,7 @@ Interactive API documentation is available at http://127.0.0.1:8000/docs.
 | `/plan` | `routes/plan.py` |
 | `/redeem` | `routes/redeem.py` |
 
-The `/auth`, `/llms`, `/prompts`, `/projects`, `/queries`, `/plan`, and `/redeem` endpoints are described below. The other prefixes have a simple
+The `/auth`, `/support`, `/llms`, `/prompts`, `/projects`, `/conversation`, `/queries`, `/plan`, and `/redeem` endpoints are described below. The other prefixes have a simple
 GET endpoint returning their name, such as
 `GET /user` returning `{"route": "user"}`. Add related endpoints inside each
 module; for example, `@router.get("/profile")` in `routes/user.py` serves
@@ -475,6 +475,99 @@ ALTER TABLE repositories
   DROP INDEX idx_repositories_owner,
   DROP COLUMN owner_id;
 ```
+
+## Support tickets and messages
+
+All support endpoints require a bearer token. Users can open tickets and view or
+reply to their own tickets. Admins can view and reply to every ticket and change
+its status. Other users' tickets return 404.
+
+| Method | Endpoint | Action |
+| --- | --- | --- |
+| GET | `/support` | List your tickets; admins see all tickets |
+| POST | `/support` | Create a ticket with its first message |
+| GET | `/support/{support_id}` | Read a ticket |
+| PUT | `/support/{support_id}` | Change status; admin only |
+| GET / POST | `/support/{support_id}/messages` | Read / send messages |
+
+Create a ticket with:
+
+```json
+{"subject": "Cannot use my model", "message": "Please help me check my connection settings."}
+```
+
+`subject` is optional and can contain up to 255 characters. A ticket starts as
+`open`; its owner comes from the token. The ticket and first message are saved
+together in one transaction. The response is the new ticket, including its
+`id`, `user_id`, `user_name`, `subject`, `status`, and timestamps.
+
+Send a reply with `{"message": "Here are the details."}`. Messages must contain
+non-whitespace text and be at most 20,000 characters. Responses include
+`sender_id`, `sender_name`, `message`, `created_at`, and `is_from_admin`. The
+sender and admin flag come from the logged-in account. Replies also update the
+ticket's `updated_at` timestamp.
+
+Admins change status with `{"status": "in_progress"}`. Allowed statuses are
+`open`, `in_progress`, `resolved`, and `closed`. Closed tickets remain readable
+but replies return 409 until an admin reopens them. Status changes are explicit;
+replying does not automatically change the status.
+
+Clients should fetch `GET /support/{support_id}/messages` every **5 seconds**
+and replace the displayed page. It returns the latest 50 messages in
+chronological order, with IDs breaking equal-timestamp ties. Use `limit`
+(1-100) and `offset` to read older pages. Ticket lists support the same pagination,
+an optional `status` filter, and sort by most recently updated first.
+
+## Conversations and messages
+
+All endpoints require a bearer token. A conversation is either between two users
+or shared by a project's current members. The sender comes from the token;
+the recipient or project comes from the URL.
+
+| Method | Endpoint | Action |
+| --- | --- | --- |
+| GET | `/conversation` | List your direct conversations and project chats |
+| GET / POST | `/conversation/users/{user_id}/messages` | Read / send direct messages with this user |
+| GET / POST | `/conversation/projects/{project_id}/messages` | Read / send project messages |
+| GET | `/conversation/messages/{message_id}` | Read one accessible message |
+| PUT | `/conversation/messages/{message_id}` | Edit your message |
+| DELETE | `/conversation/messages/{message_id}` | Delete your message |
+
+Send or edit a message with:
+
+```json
+{"body": "Can you review the latest changes?"}
+```
+
+The body must contain non-whitespace text and be at most 20,000 characters.
+Sending returns HTTP 201. Messages include their IDs, `sender_name`, `body`,
+`created_at`, and `edited_at`. The server sets `is_personal` and allows exactly
+one destination: `receiver_id` for direct messages or `project_id` for group
+messages. A direct recipient must exist and be another user. User IDs are
+available from project member lists or existing conversations.
+
+Only the two participants can read a direct message. Only current project
+members can read or send group messages. Removed members lose access, including
+to messages they previously sent in that project. Admin status does not bypass
+these checks. Only the sender can edit or delete a message; project owners also
+follow this rule. Missing or inaccessible messages return 404, and attempts to
+change another participant's message return 403.
+
+GET message lists return the latest 50 messages in chronological order, using
+the message ID to break equal-timestamp ties. Use `limit` (1-100) and `offset`
+for older pages, for example `?limit=50&offset=50`.
+
+The client should fetch the open conversation's message endpoint every
+**5 seconds** and replace the displayed page with the returned list. This also
+picks up edits and deletions. Polling is a normal HTTP request; the server does
+not wait between requests. A deleted message has its body cleared and
+`deleted_at` set; it is omitted from lists and cannot be read or edited again.
+
+`GET /conversation` returns `users` (direct-message partners with `id`,
+`full_name`, and `last_message_at`) and `projects` (your joined projects with
+`id`, `name`, and `last_message_at`). Project chats appear even before their
+first message. Direct conversations appear after a message is sent and disappear
+if all their messages are deleted.
 
 ## Plans
 
