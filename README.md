@@ -438,7 +438,7 @@ a site admin does not grant access to someone else's project.
 | GET / POST | `/projects/{project_id}/repositories` | List / add repositories | Member / Owner |
 | GET | `/projects/{project_id}/repositories/{repo_id}` | View repository | Member |
 | PUT / DELETE | `/projects/{project_id}/repositories/{repo_id}` | Update / remove repository | Owner |
-| GET | `/projects/{project_id}/repositories/{repo_id}/pull-requests` | Fetch all pull requests | Member |
+| GET | `/projects/{project_id}/repositories/{repo_id}/pull-requests` | Fetch one page of pull requests | Member |
 | POST | `/projects/{project_id}/repositories/{repo_id}/pull-requests/{pull_number}/analyze` | Analyze a pull request with AI | Member |
 
 Create or update a project with `{"name": "My project", "description": "Optional"}`.
@@ -477,9 +477,13 @@ Repositories have no `owner_id`; the project owner manages them. URLs must use
 branch defaults to `main` when omitted.
 
 Pull requests are fetched live with the existing `GITHUB_TOKEN` in `.env`.
-The endpoint requests all states and follows pagination through
-[GitHub's pull-request API](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests).
-It returns a list like:
+The endpoint includes open, closed, and merged requests, newest first. Use
+`?page=1&limit=50` to request a page; `page` starts at 1 and `limit` defaults to
+50 (maximum 100). Each API call fetches just one page from
+[GitHub's pull-request API](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests),
+so large repositories can be opened without downloading their entire history.
+The client has Older and Newer buttons to navigate the pages. The endpoint
+returns a list like:
 
 ```json
 [

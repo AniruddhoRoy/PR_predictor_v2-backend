@@ -373,8 +373,9 @@ def delete_repository(repo_id: str, project=Depends(project_owner), db=Depends(g
 
 
 @router.get("/{project_id}/repositories/{repo_id}/pull-requests")
-def list_pull_requests(repository=Depends(get_repository)):
-    return fetch_pull_requests(repository["repo_url"])
+def list_pull_requests(page: int = Query(1, ge=1), limit: int = Query(50, ge=1, le=100),
+                       repository=Depends(get_repository)):
+    return fetch_pull_requests(repository["repo_url"], page, limit)
 
 
 @router.post("/{project_id}/repositories/{repo_id}/pull-requests/{pull_number}/analyze")

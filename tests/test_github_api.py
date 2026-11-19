@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from fastapi import HTTPException
 
-from github_api import fetch_pull_request
+from github_api import fetch_pull_request, fetch_pull_requests
 
 
 def pull_fixture():
@@ -20,6 +20,33 @@ def pull_fixture():
 def file_fixture(index=0):
     return {"filename": f"src/file{index}.py", "status": "modified", "additions": 1, "deletions": 1,
             "changes": 2, "patch": "@@ -1 +1 @@\n-old\n+new"}
+
+
+class PullRequestListTests(unittest.TestCase):
+    def test_full_page_does_not_fetch_the_rest_of_the_repository(self):
+        pulls = [{**pull_fixture(), "number": number} for number in range(200, 100, -1)]
+        with patch("github_api.github_get", side_effect=[pulls, AssertionError("Only one GitHub page should be fetched")]) as github:
+            result = fetch_pull_requests("https://github.com/example/backend", page=3, limit=100)
+        self.assertEqual(len(result), 100)
+        self.assertEqual(result[0]["number"], 200)
+        github.assert_called_once()
+        query = parse_qs(urlsplit(github.call_args.args[0]).query)
+        self.assertEqual(query["page"], ["3"])
+        self.assertEqual(query["per_page"], ["100"])
+        self.assertEqual(query["state"], ["all"])
+
+    def test_list_preserves_labels_and_open_closed_merged_states(self):
+        pulls = [pull_fixture(), {**pull_fixture(), "number": 13, "state": "closed"},
+                 {**pull_fixture(), "number": 14, "state": "closed", "merged_at": "2026-11-20T00:00:00Z"}]
+        with patch("github_api.github_get", return_value=pulls):
+            result = fetch_pull_requests("https://github.com/example/backend")
+        self.assertEqual([pull["status"] for pull in result], ["open", "closed", "merged"])
+        self.assertEqual(result[0]["labels"], ["bug"])
+        self.assertEqual(result[0]["name"], pulls[0]["title"])
+        self.assertEqual(result[0]["url"], pulls[0]["html_url"])
+        with patch("github_api.github_get", return_value=[]) as github:
+            self.assertEqual(fetch_pull_requests("https://github.com/example/backend", page=4), [])
+            github.assert_called_once()
 
 
 class PullRequestContextTests(unittest.TestCase):

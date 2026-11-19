@@ -46,23 +46,18 @@ def github_get(path):
         connection.close()
 
 
-def fetch_pull_requests(repo_url):
+def fetch_pull_requests(repo_url, page=1, limit=50):
     repository = github_repository(repo_url)
-    results = []
-    page = 1
-    while True:
-        pulls = github_get(f"/repos/{repository}/pulls?state=all&per_page=100&page={page}")
-        for pull in pulls:
-            results.append({
-                "number": pull["number"],
-                "name": pull["title"],
-                "labels": [label["name"] for label in pull["labels"]],
-                "status": "merged" if pull.get("merged_at") else pull["state"],
-                "url": pull["html_url"],
-            })
-        if len(pulls) < 100:
-            return results
-        page += 1
+    pulls = github_get(
+        f"/repos/{repository}/pulls?state=all&sort=created&direction=desc&per_page={limit}&page={page}"
+    )
+    return [{
+        "number": pull["number"],
+        "name": pull["title"],
+        "labels": [label["name"] for label in pull["labels"]],
+        "status": "merged" if pull.get("merged_at") else pull["state"],
+        "url": pull["html_url"],
+    } for pull in pulls]
 
 
 def github_list(path, key=None):
