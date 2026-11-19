@@ -53,7 +53,7 @@ def main():
 
             # 4. Add dummy plans.
             for name, added_limits, cost in [
-                ("Hello", 10, "1.50"),
+                ("Say Hello", 10, "1.50"),
                 ("Basic", 100, "9.99"),
                 ("Pro", 1000, "29.99"),
             ]:
