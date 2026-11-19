@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from database import get_db
-from routes.auth import get_current_user, get_optional_user
+from routes.auth import get_current_user, get_optional_user, require_admin
 
 router = APIRouter()
 
@@ -18,11 +18,6 @@ class Plan(BaseModel):
     cost: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
     currency: str = Field(pattern=r"^[A-Z]{3}$")
     status: Literal["active", "inactive"] = "active"
-
-
-def require_admin(user=Depends(get_current_user)):
-    if not user["is_admin"]:
-        raise HTTPException(403, "Admin access required")
 
 
 @router.get("")

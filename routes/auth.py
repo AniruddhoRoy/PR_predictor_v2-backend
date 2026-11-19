@@ -71,6 +71,11 @@ def get_current_user(credentials=Depends(bearer), db=Depends(get_db)):
     return user
 
 
+def require_admin(user=Depends(get_current_user)):
+    if not user["is_admin"]:
+        raise HTTPException(403, "Admin access required")
+
+
 def get_optional_user(credentials=Depends(bearer), db=Depends(get_db)):
     if credentials is None:
         return None

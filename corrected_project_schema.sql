@@ -7,8 +7,8 @@
 --   * Store password hashes, never reversible/plaintext account passwords.
 --   * Encrypt database/LLM credentials using an external application key/KMS.
 --   * Verify authorization, project membership, and credit transfers in code.
---   * Redeem access/invitation codes using high-entropy random values;
---     store their SHA-256/HMAC-SHA-256 digest in code_hash.
+--   * Store access/invitation code digests in code_hash.
+--   * Redeem codes are stored as readable values for admin-only management.
 
 -- initdb.py creates and selects the database configured in .env.
 -- Foreign keys on CHECK-constrained columns use ON UPDATE RESTRICT for MySQL compatibility.
@@ -363,15 +363,14 @@ CREATE TABLE redeem_codes (
   id CHAR(36) NOT NULL,
   purpose VARCHAR(100) NULL,
   added_limits INT UNSIGNED NOT NULL,
-  code_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  code VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   status ENUM('active','inactive') NOT NULL DEFAULT 'active',
-  max_redemptions INT UNSIGNED NULL,
+  max_redemptions INT UNSIGNED NOT NULL DEFAULT 1,
   redemption_count INT UNSIGNED NOT NULL DEFAULT 0,
-  expires_at DATETIME NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_redeem_code_hash (code_hash),
+  UNIQUE KEY uq_redeem_code (code),
   CONSTRAINT chk_redeem_codes_limits CHECK (added_limits > 0),
   CONSTRAINT chk_redeem_codes_max CHECK (max_redemptions IS NULL OR max_redemptions >= 1),
   CONSTRAINT chk_redeem_codes_count CHECK (
@@ -387,7 +386,7 @@ CREATE TABLE redeem_code_usages (
   redeemed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_redeem_usage_user_code (user_id, redeem_code_id),
-  KEY idx_redeem_usage_code (redeem_code_id),
+  KEY idx_redeem_usage_code (redeem_code_id), -- ! create index on redeem_code_id for faster lookups
   CONSTRAINT fk_redeem_usage_code FOREIGN KEY (redeem_code_id)
     REFERENCES redeem_codes (id) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT fk_redeem_usage_user FOREIGN KEY (user_id)

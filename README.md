@@ -49,7 +49,7 @@ Interactive API documentation is available at http://127.0.0.1:8000/docs.
 | `/plan` | `routes/plan.py` |
 | `/redeem` | `routes/redeem.py` |
 
-The `/auth` and `/plan` endpoints are described below. The other prefixes have a simple
+The `/auth`, `/plan`, and `/redeem` endpoints are described below. The other prefixes have a simple
 GET endpoint returning their name, such as
 `GET /user` returning `{"route": "user"}`. Add related endpoints inside each
 module; for example, `@router.get("/profile")` in `routes/user.py` serves
@@ -181,6 +181,89 @@ The response contains the purchase record and the new total:
 `GET /plan/purchases` returns only your own purchase history, including for
 admins. Purchases remain visible after their plan is deleted, with `plan_id`
 set to `null`.
+
+## Redeem codes
+
+Send your bearer token with every request:
+
+| Method | Endpoint | Action | Access |
+| --- | --- | --- | --- |
+| GET | `/redeem` | List all codes, including their readable values | Admin |
+| GET | `/redeem/{code_id}` | Get a code's value and details | Admin |
+| POST | `/redeem` | Create a code | Admin |
+| PUT | `/redeem/{code_id}` | Update a code | Admin |
+| DELETE | `/redeem/{code_id}` | Delete a code and its usage records | Admin |
+| POST | `/redeem/use` | Redeem a code and increase your AI limit | Logged-in user |
+
+For create and update, send JSON like this:
+
+```json
+{
+  "code": "WELCOME100",
+  "added_limits": 100,
+  "purpose": "Welcome gift",
+  "status": "active",
+  "max_redemptions": 100
+}
+```
+
+`code` and `added_limits` are required for both create and update. `purpose`
+defaults to `null`, `status` to `active`, and `max_redemptions` to `1`. Limits
+and redemption caps must be positive integers. Codes have no expiry date.
+
+Each user can redeem a code only once. The cap counts total successful uses:
+`max_redemptions: 1` allows one user, and `max_redemptions: 100` allows 100 users.
+The final allowed redemption automatically sets the code's status to `inactive`.
+
+Codes are case-sensitive, with surrounding whitespace ignored. The readable
+`code` is stored and included in admin list, detail, create, and update responses
+so admins can share it. Regular users can only call `/redeem/use`; all other
+redeem endpoints require admin access. Duplicate codes return HTTP 409.
+Updating a code keeps its redemption count and previous uses; the cap
+cannot be reduced below the existing count. A code at its cap stays inactive,
+even if an update requests `active`. To allow more uses, increase the cap and
+set `status` to `active`.
+
+To redeem, send `POST /redeem/use` with:
+
+```json
+{"code": "WELCOME100"}
+```
+
+Before redeeming, the API checks whether the logged-in user has used the code.
+If so, it returns HTTP 409 without adding credits or changing the count.
+Otherwise, the code must be active with remaining redemptions. The user comes
+from the token and the limits come from the stored code. Success returns:
+
+```json
+{"message": "Code redeemed", "added_limits": 100, "usage_limit": 100}
+```
+
+`usage_limit` is the user's new total. The usage record, redemption count,
+status change, and AI-limit increase are saved in one transaction. Concurrent
+requests cannot redeem the same code twice for one user or exceed the cap;
+errors roll back all changes. A unique user/code constraint also prevents
+duplicate usage records. Unknown or inactive codes return HTTP 404 for users
+who have not already redeemed them.
+
+Admins can delete used codes too. Deletion removes the code and its usage
+records together; AI limits already credited to users remain unchanged.
+
+For the previous schema with `code_hash` and repeat use enabled, this one-time
+update is suitable when both redeem tables are empty, as in this checkout:
+
+```sql
+ALTER TABLE redeem_codes
+  CHANGE COLUMN code_hash code VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  RENAME INDEX uq_redeem_code_hash TO uq_redeem_code;
+ALTER TABLE redeem_code_usages
+  ADD UNIQUE INDEX uq_redeem_usage_user_code (user_id, redeem_code_id),
+  DROP INDEX idx_redeem_usage_user;
+```
+
+For populated older tables, restore the original code values and resolve any
+repeated user/code usage records before migrating. Original codes cannot be
+recovered from their hashes.
 
 ## MySQL database
 
