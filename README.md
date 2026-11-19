@@ -50,8 +50,7 @@ Interactive API documentation is available at http://127.0.0.1:8000/docs.
 | `/plan` | `routes/plan.py` |
 | `/redeem` | `routes/redeem.py` |
 
-The endpoints above are described below, except `/user`, which currently has a
-simple GET endpoint returning `{"route": "user"}`.
+The endpoints above are described below.
 
 ## Authentication
 
@@ -71,7 +70,7 @@ Registration creates a regular user. Passwords must have 8-128 characters and
 are stored as Argon2id hashes. Duplicate emails return HTTP 409. Profile updates
 affect only the logged-in user and require both `full_name` and `email`.
 
-Login returns `access_token`, `token_type`, and `expires_in` (3600 seconds).
+Login returns `access_token`, `token_type`, and `expires_in` (2592000 seconds, or 30 days).
 Pass the token to protected endpoints using:
 
 ```http
@@ -85,7 +84,60 @@ been generated for this checkout. For a new checkout, generate one with
 `JWT_SECRET=...` in `.env` before starting the server.
 
 To log out, discard the token on the client. Existing tokens remain valid
-until their one-hour expiry, including after a password change.
+until their 30-day expiry, including after a password change.
+
+## Users and AI credits
+
+All `/user` endpoints require a bearer token. Any logged-in user can browse the
+user directory, search by name or email, and read basic user details. Responses
+contain only `id`, `full_name`, `email`, and `is_admin`; passwords and password
+hashes are never returned.
+
+| Method | Endpoint | Action | Access |
+| --- | --- | --- | --- |
+| GET | `/user` | List users; optional `q` searches name/email | Logged-in user |
+| GET | `/user/me/credits` | Read your current AI credit balance | Logged-in user |
+| GET | `/user/{user_id}` | Read basic user details | Logged-in user |
+| POST | `/user` | Create a regular user or admin | Admin |
+| PUT | `/user/{user_id}` | Update a user's profile, admin access, or password | Admin |
+| DELETE | `/user/{user_id}` | Delete a user with no related records | Admin |
+
+For example, `GET /user?q=roy&limit=20&offset=0` searches users by name or email.
+Lists are ordered by name and ID; `limit` defaults to 50 (maximum 100), and
+`offset` defaults to 0. The returned IDs can be used to start direct messages
+or add project members through the existing APIs.
+
+An admin creates a user with:
+
+```json
+{"full_name": "Example User", "email": "user@example.com", "password": "ExamplePass123!", "is_admin": false}
+```
+
+`is_admin` defaults to `false`. Passwords must have 8-128 characters and are
+stored as Argon2id hashes, just like registration. Registration itself always
+creates a regular user.
+
+PUT requires `full_name` and `email`. Include `is_admin` or `password` to change
+them; omitting either field or sending `null` keeps its current value. Admins
+cannot delete their own account or remove their own admin access. Changing
+admin access takes effect on subsequent requests and also affects whether the
+user's LLMs are shared, following the existing LLM rules. Password changes do
+not invalidate existing tokens.
+
+Duplicate emails return 409; missing users return 404. Deleting a user with
+related records (such as projects, messages, purchases, or an AI balance row)
+returns 409. Regular users update their own profile and password through the
+existing `/auth/me` and `/auth/change-password` endpoints.
+
+`GET /user/me/credits` returns the caller's remaining credits:
+
+```json
+{"usage_limit": 100}
+```
+
+It returns `0` if the caller has no balance row. Reading the balance does not
+create a row or consume credits. Purchases, redeem codes, and shared-model use
+continue to update this same balance.
 
 ## LLMs
 
