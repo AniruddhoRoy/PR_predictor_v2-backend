@@ -1,6 +1,27 @@
 name: pr-predictor-delete
 
 services:
+  backend:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8001"
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+    ports:
+      - "127.0.0.1:8001:8001"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
   mysql:
     image: mysql:8.4.13
     restart: unless-stopped

@@ -4,14 +4,40 @@ A minimal FastAPI server with a health check and separate route modules.
 
 ## Run
 
+Start the backend and MySQL with Docker Compose:
+
 ```sh
+docker compose up -d --build --wait
+```
+
+The API and JavaFX client use http://127.0.0.1:8001. The admin page is at
+http://127.0.0.1:8001/admin. The backend reads `.env` at runtime; the file is
+excluded from the Docker image. Inside Docker, it connects to `mysql:3306`.
+Workbench still connects to `127.0.0.1:3308`.
+
+Startup uses the existing database and does not run `initdb.py`. Use the reset
+instructions below only when you want to erase and initialize the database.
+
+```sh
+docker compose logs -f backend
+docker compose stop backend
+docker compose up -d --build --wait backend
+```
+
+After changing Python code, rebuild with the last command above. To stop both
+services, run `docker compose down`; the MySQL data volume is retained.
+
+To run Python directly instead, stop the backend container first, then run:
+
+```sh
+docker compose stop backend
 python -m pip install -r requirements.txt
 python run.py
 ```
 
 The server listens at http://127.0.0.1:8001.
 
-If that port is in use, choose another port using `PORT`. In PowerShell:
+For a direct Python run, choose another port using `PORT` if needed. In PowerShell:
 
 ```powershell
 $env:PORT = "8002"
@@ -19,6 +45,9 @@ python run.py
 ```
 
 Use the chosen port in the URLs below.
+
+`HOST` defaults to `127.0.0.1` for direct runs. Compose sets it to `0.0.0.0`
+inside the container and publishes port 8001 on your computer's loopback address.
 
 ## Health check
 
@@ -307,6 +336,10 @@ responses. PUT uses the same settings except `project_id`; ownership and project
 cannot be changed. Omitting `password` or sending `null` keeps it; `""` clears it.
 GET schema also checks that the credentials work. Use a database account limited
 to the intended database and its SELECT, INSERT, UPDATE, and DELETE operations.
+
+When the backend runs in Docker Desktop, use `host.docker.internal` for a
+database running on your computer, with its published port. For the MySQL
+service in this Compose project, use host `mysql` and port `3306`.
 
 Generate SQL with:
 
@@ -882,7 +915,8 @@ docker compose up -d --wait mysql
 The `pr-predictor-delete` Compose project stores data in its own `mysql_data`
 volume. Its health check runs `SELECT 1` using the database user.
 
-Stop the database with `docker compose down`; the data volume is retained.
+Stop only the database with `docker compose stop mysql`, or stop both services
+with `docker compose down`; the data volume is retained.
 The database name, user, and passwords initialize an empty volume only.
 The API health endpoint is independent of the database.
 
