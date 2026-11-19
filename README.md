@@ -188,6 +188,10 @@ SQL generation internally selects a random prompt with `use_for: "SQL"`,
 edit prompts. The creator comes from the admin's token and stays unchanged
 when a prompt is edited. Admins can view and edit inactive prompts too.
 
+`initdb.py` creates an enabled `SQL generator` prompt owned by the seeded admin.
+Its saved instructions request one SELECT, INSERT, UPDATE, or DELETE statement
+using the supplied schema, with SQL-only output.
+
 For an existing database, add the field without resetting it:
 
 ```sql
@@ -243,8 +247,8 @@ Generate SQL with:
 {"llm_id": "model-uuid", "message": "Show the ten most recent orders"}
 ```
 
-First, an admin must create an active prompt through `/prompts` with
-`use_for: "SQL"` and `in_use: true`, for example:
+`initdb.py` already creates an active SQL prompt with `in_use: true`. Admins can
+edit it or add another through `/prompts`, for example:
 
 ```json
 {"name": "SQL generator", "prompt": "Return only one MySQL SELECT, INSERT, UPDATE, or DELETE statement that answers the request using the supplied database schema. Return SQL only.", "use_for": "SQL", "in_use": true}
@@ -627,7 +631,8 @@ The API health endpoint is independent of the database.
 **This deletes the entire database named by `MYSQL_DATABASE`, including all
 existing tables and data.** It then loads all 20 tables from
 `corrected_project_schema.sql`, creates the admin account below, adds the three
-dummy plans listed above, and adds the shared Gemini model when configured.
+dummy plans listed above, saves an enabled SQL prompt, and adds the shared Gemini
+model when configured.
 
 ```sh
 python -m pip install -r requirements.txt
@@ -637,7 +642,7 @@ python initdb.py
 
 The script reads the MySQL connection details from `.env`, recreates the
 configured database, runs `corrected_project_schema.sql`, and inserts the admin,
-dummy plans, and configured Gemini model.
+dummy plans, SQL prompt, and configured Gemini model.
 The SQL file contains the table definitions; database creation is handled by
 Python. Six foreign keys in `messages` and `tasks` use `ON UPDATE RESTRICT` to
 comply with [MySQL's CHECK constraint restrictions](https://dev.mysql.com/worklog/task/?id=929).

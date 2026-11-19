@@ -1,4 +1,4 @@
-"""Reset the database and add the admin, dummy plans, and configured Gemini model."""
+"""Reset the database and add the admin, plans, SQL prompt, and configured Gemini model."""
 
 import os
 from pathlib import Path
@@ -70,7 +70,22 @@ def main():
                     (str(uuid4()), admin_id, os.environ["GEMINI_MODEL"], GEMINI_SERVER_URL, os.environ["GEMINI_TOKEN"]),
                 )
 
-    print("Database reset, admin and plans added, and Gemini configured when available.")
+            # 6. Add an enabled SQL prompt owned by the admin.
+            cursor.execute(
+                "INSERT INTO prompts (id, name, prompt, created_by, use_for, is_active, in_use) "
+                "VALUES (%s, 'SQL generator', %s, %s, 'SQL', TRUE, TRUE)",
+                (
+                    str(uuid4()),
+                    "Generate a MySQL query using the database schema and request in the user message. "
+                    "Return exactly one SELECT, INSERT, UPDATE, or DELETE statement. "
+                    "Use only the database, tables, and columns in the supplied schema. "
+                    "Do not use schema changes, file operations, variables, locking reads, or custom functions. "
+                    "Return SQL only, without explanations or Markdown fences.",
+                    admin_id,
+                ),
+            )
+
+    print("Database reset, admin, plans, and SQL prompt added, and Gemini configured when available.")
 
 
 if __name__ == "__main__":
