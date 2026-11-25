@@ -67,31 +67,67 @@ adds the shared Gemini model. The API reads model keys from MySQL afterward.
 
 Server startup never runs initialization or resets the database.
 
-## Local backend and MySQL with Compose
+## Local backend and two MySQL databases with Compose
 
-Start the backend and MySQL with Docker Compose:
+Keep your existing `.env`, or copy `.env.example` to `.env` for a new checkout.
+Start all three services:
 
 ```sh
-docker compose up -d --build --wait
+docker compose up -d
 ```
 
-The API and JavaFX client use http://127.0.0.1:8001. The admin page is at
-http://127.0.0.1:8001/admin. The backend reads `.env` at runtime; the file is
-excluded from the Docker image. Compose clears `DATABASE_URL` and connects to
-its local database at `mysql:3306`.
-Workbench still connects to `127.0.0.1:3308`.
+| Service | Address from your computer |
+| --- | --- |
+| Backend | http://127.0.0.1:8001 (`/docs` for API docs, `/admin` for administration) |
+| Application MySQL | `127.0.0.1:13308` (or `MYSQL_PORT` in `.env`) |
+| Test MySQL | `127.0.0.1:13309` |
 
-Startup uses the existing database and does not run `initdb.py`. Use the reset
-instructions below only when you want to erase and initialize the database.
+The application MySQL uses `MYSQL_DATABASE`, `MYSQL_USER`, and `MYSQL_PASSWORD`
+from `.env`. Compose clears `DATABASE_URL` and uses `mysql:3306` with local
+TLS disabled, even when `.env` also contains the Render/Aiven URL.
+The frontend's API URL is configured separately in `Constants.java`; use
+`http://127.0.0.1:8001` when running the desktop client against this local server.
+
+To add the test database in the application's **Database & SQL** screen when
+using this local backend:
+
+| Field | Value |
+| --- | --- |
+| Host | `mysql_test` |
+| Port | `3306` |
+| Database | `test_database` |
+| Username | `test_user` |
+| Password | `test_password` |
+
+For Workbench or another host client, use the same credentials with host
+`127.0.0.1` and port `13309`. The backend connects from inside Docker, so it uses
+the service name and internal port above. These local addresses do not work
+from the deployed Render backend.
+
+The test database starts with a `products` table and three sample rows, so you
+can try requests such as "show all products". These fixed credentials are for
+local testing. Both MySQL services use version `8.4.13` and separate data volumes.
+
+Startup preserves existing data. For a **new, empty application database**, run
+this once after MySQL is ready to create the application tables and starter data:
 
 ```sh
+docker compose exec backend python initdb.py --create-only
+```
+
+This command refuses to modify a database that already has tables. The sample
+test table is created automatically only on its volume's first startup.
+
+```sh
+docker compose ps
 docker compose logs -f backend
-docker compose stop backend
-docker compose up -d --build --wait backend
+docker compose up -d --build --wait
+docker compose down
 ```
 
-After changing Python code, rebuild with the last command above. To stop both
-services, run `docker compose down`; the MySQL data volume is retained.
+Use `--build --wait` after changing Python code to rebuild and wait for healthy
+services. `docker compose down` stops all three services and retains their data.
+Do not add `-v` unless you want to delete both databases.
 
 To run Python directly instead, stop the backend container first, then run:
 
@@ -984,7 +1020,7 @@ docker compose up -d --wait mysql
 ```
 
 - Host: `127.0.0.1`
-- Port: `3308` (configured by `MYSQL_PORT` in `.env`)
+- Port: `13308` (configured by `MYSQL_PORT` in `.env`)
 - Database: `pr_predictor`
 - User: `pr_predictor`
 - Password: `MYSQL_PASSWORD` in `.env`
@@ -992,8 +1028,8 @@ docker compose up -d --wait mysql
 The `pr-predictor-delete` Compose project stores data in its own `mysql_data`
 volume. Its health check runs `SELECT 1` using the database user.
 
-Stop only the database with `docker compose stop mysql`, or stop both services
-with `docker compose down`; the data volume is retained.
+Stop only the database with `docker compose stop mysql`, or stop all three services
+with `docker compose down`; both data volumes are retained.
 The database name, user, and passwords initialize an empty volume only.
 The API health endpoint is independent of the database.
 

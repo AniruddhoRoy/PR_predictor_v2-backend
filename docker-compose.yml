@@ -11,6 +11,7 @@ services:
       DATABASE_URL: "" # Compose keeps using its local MySQL service.
       MYSQL_HOST: mysql
       MYSQL_PORT: "3306"
+      MYSQL_SSL_MODE: DISABLED
     ports:
       - "127.0.0.1:8001:8001"
     depends_on:
@@ -32,7 +33,7 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
     ports:
-      - "127.0.0.1:${MYSQL_PORT:-3308}:3306"
+      - "127.0.0.1:${MYSQL_PORT:-13308}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
@@ -48,5 +49,26 @@ services:
       retries: 20
       start_period: 30s
 
+  mysql_test:
+    image: mysql:8.4.13
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: test_database
+      MYSQL_USER: test_user
+      MYSQL_PASSWORD: test_password
+      MYSQL_ROOT_PASSWORD: test_root_password
+    ports:
+      - "127.0.0.1:13309:3306"
+    volumes:
+      - mysql_test_data:/var/lib/mysql
+      - ./docker/test-db.sql:/docker-entrypoint-initdb.d/test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysql --protocol=TCP -h 127.0.0.1 -u test_user -ptest_password test_database -e 'SELECT 1' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
 volumes:
   mysql_data:
+  mysql_test_data:
