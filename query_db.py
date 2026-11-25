@@ -2,6 +2,7 @@
 
 import base64
 import json
+import os
 from decimal import Decimal
 
 import pymysql
@@ -14,8 +15,11 @@ MAX_ROWS = 500
 
 
 def connect_database(connection):
+    host = connection["host"].strip()
+    if host.lower() in ("localhost", "127.0.0.1", "::1"):
+        host = os.environ.get("MYSQL_LOCALHOST") or host
     return pymysql.connect(
-        host=connection["host"],
+        host=host,
         port=connection["port"],
         user=connection["user_name"],
         password=connection["password"] or "",
@@ -27,6 +31,7 @@ def connect_database(connection):
         write_timeout=15,
         autocommit=False,
         local_infile=False,
+        ssl_disabled=True,
     )
 
 
@@ -48,8 +53,15 @@ def database_schema(connection):
                 (connection["database_name"],),
             )
             return {"database": connection["database_name"], "columns": columns, "foreign_keys": cursor.fetchall()}
-    except pymysql.MySQLError:
-        raise HTTPException(502, "Could not read the database schema; check the connection settings")
+    except pymysql.MySQLError as error:
+        message = {
+            1044: "This MySQL user cannot access the selected database",
+            1045: "MySQL login failed; check the username and password",
+            1049: "MySQL database not found; check the database name",
+            2003: "Cannot reach MySQL; check the host, port, and server network access",
+            3159: "This MySQL server requires SSL; SSL connections are not enabled",
+        }.get(error.args[0], "Could not read the database schema; check the connection settings")
+        raise HTTPException(502, message) from None
 
 
 ##! problem

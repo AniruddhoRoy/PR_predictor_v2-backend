@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pymysql
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from database import get_db
 from llm_api import generate_text
@@ -19,10 +19,18 @@ router = APIRouter()
 class ConnectionSettings(BaseModel):
     name: str = Field(min_length=1, max_length=150, pattern=r"\S")
     database_type: Literal["mysql"] = "mysql"
-    host: str = Field(min_length=1, max_length=255, pattern=r"\S")
+    host: str = Field(min_length=1, max_length=255, description="MySQL hostname or IP address only, without mysql:// or credentials")
     port: int = Field(default=3306, ge=1, le=65535)
     database_name: str = Field(min_length=1, max_length=128, pattern=r"\S")
     user_name: str = Field(min_length=1, max_length=128, pattern=r"\S")
+
+    @field_validator("host")
+    @classmethod
+    def hostname_only(cls, value):
+        value = value.strip()
+        if not value or any(char.isspace() or char in "/\\@?#" for char in value):
+            raise ValueError("Enter only a MySQL hostname or IP address; use the separate port and credential fields")
+        return value
 
 
 class CreateConnection(ConnectionSettings):

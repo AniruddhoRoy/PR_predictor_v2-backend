@@ -100,9 +100,11 @@ using this local backend:
 | Password | `test_password` |
 
 For Workbench or another host client, use the same credentials with host
-`127.0.0.1` and port `13309`. The backend connects from inside Docker, so it uses
-the service name and internal port above. These local addresses do not work
-from the deployed Render backend.
+`127.0.0.1` and port `13309`. The application now accepts `localhost:13309` or
+`127.0.0.1:13309` too: local Compose sets `MYSQL_LOCALHOST=host.docker.internal`
+so these addresses reach your computer from the backend container. The internal
+`mysql_test:3306` address still works. These local addresses do not reach your
+computer from a backend deployed to Render.
 
 The test database starts with a `products` table and three sample rows, so you
 can try requests such as "show all products". These fixed credentials are for
@@ -446,9 +448,33 @@ cannot be changed. Omitting `password` or sending `null` keeps it; `""` clears i
 GET schema also checks that the credentials work. Use a database account limited
 to the intended database and its SELECT, INSERT, UPDATE, and DELETE operations.
 
-When the backend runs in Docker Desktop, use `host.docker.internal` for a
-database running on your computer, with its published port. For the MySQL
-service in this Compose project, use host `mysql` and port `3306`.
+Enter any MySQL server's hostname/IP, port, database name, username, and
+password. There is no provider or Docker-only restriction. `host` accepts a
+hostname/IP only; URLs such as `mysql://...` return HTTP 422. Use the separate
+fields for the port and credentials.
+
+| Database location | Host | Port |
+| --- | --- | --- |
+| Your computer, using the local Compose backend | `localhost` or `127.0.0.1` | MySQL's host port, for example `13309` |
+| Compose test database, internal address | `mysql_test` | `3306` |
+| Another computer or hosted MySQL | Its IP or hostname, such as `db.example.com` | The server/provider's port |
+
+Only local Compose sets `MYSQL_LOCALHOST=host.docker.internal`. Connection
+inputs `localhost`, `127.0.0.1`, and `::1` then use that address; the entered
+port stays unchanged. Without this setting, loopback addresses refer to the
+backend's own machine. Remote hostnames/IPs always pass through unchanged.
+The MySQL server must accept connections from the backend and allow the supplied
+user to access that database.
+
+User-added databases use plain MySQL connections, with no SSL options. Servers
+that require SSL cannot connect in this mode (including Aiven's standard
+SSL-required configuration). Neon and Prisma Postgres provide PostgreSQL,
+which this MySQL-only feature does not support. A MySQL database used through
+Prisma ORM can work using its actual MySQL server credentials.
+
+Schema failures return HTTP 502 with a short explanation for an unreachable
+server, rejected login, missing database, denied database access, or required
+SSL. Passwords are never included in these messages.
 
 Generate SQL with:
 
