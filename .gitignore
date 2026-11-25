@@ -16,3 +16,7 @@ model.pkl
 # IDE
 .vscode/
 .idea/
+
+output
+tmp
+tests
