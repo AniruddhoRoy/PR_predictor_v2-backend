@@ -13,6 +13,11 @@ from database import connection_settings
 from llm_api import GEMINI_SERVER_URL
 
 
+def configured_gemini_tokens():
+    tokens = (os.environ.get("GEMINI_TOKEN", "") + "," + os.environ.get("GEMINI_TOKENS", "")).split(",")
+    return list(dict.fromkeys(token.strip() for token in tokens if token.strip()))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--create-only", action="store_true", help="Initialize an existing empty database without dropping it")
@@ -70,12 +75,14 @@ def main():
                     (str(uuid4()), name, added_limits, cost),
                 )
 
-            # 5. Add the admin's shared Gemini model when configured in .env.
-            if os.environ.get("GEMINI_TOKEN") and os.environ.get("GEMINI_MODEL"):
-                cursor.execute(
-                    "INSERT INTO llms (id, owner_id, name, model, server_url, api_key) VALUES (%s, %s, %s, %s, %s, %s)",
-                    (str(uuid4()), admin_id, "System Gemini", os.environ["GEMINI_MODEL"], GEMINI_SERVER_URL, os.environ["GEMINI_TOKEN"]),
-                )
+            # 5. Add one shared Gemini model per configured key.
+            if os.environ.get("GEMINI_MODEL"):
+                for number, token in enumerate(configured_gemini_tokens(), 1):
+                    name = "System Gemini" if number == 1 else f"System Gemini {number}"
+                    cursor.execute(
+                        "INSERT INTO llms (id, owner_id, name, model, server_url, api_key) VALUES (%s, %s, %s, %s, %s, %s)",
+                        (str(uuid4()), admin_id, name, os.environ["GEMINI_MODEL"], GEMINI_SERVER_URL, token),
+                    )
 
             # 6. Add an enabled SQL prompt owned by the admin.
             cursor.execute(
@@ -107,7 +114,7 @@ def main():
                 ),
             )
 
-    print("Database initialized; admin, plans, SQL/PR prompts, and configured Gemini model added.")
+    print("Database initialized; admin, plans, SQL/PR prompts, and configured Gemini models added.")
 
 
 if __name__ == "__main__":

@@ -67,6 +67,22 @@ class DatabaseSettingsTests(unittest.TestCase):
 class ModelConfigurationTests(unittest.TestCase):
     settings = {"model": "provider-model-id", "server_url": "https://provider.example/v1"}
 
+    def test_configured_gemini_tokens_preserve_legacy_and_unique_extra_keys(self):
+        from initdb import configured_gemini_tokens
+
+        cases = [
+            ({}, []),
+            ({"GEMINI_TOKEN": " legacy-key "}, ["legacy-key"]),
+            ({"GEMINI_TOKENS": " key-a, key-b, key-a, , key-c "}, ["key-a", "key-b", "key-c"]),
+            ({"GEMINI_TOKEN": " legacy-key ",
+              "GEMINI_TOKENS": "key-a,key-b, key-c, key-d,key-e,legacy-key,key-a, ,"},
+             ["legacy-key", "key-a", "key-b", "key-c", "key-d", "key-e"]),
+            ({"GEMINI_TOKEN": " ", "GEMINI_TOKENS": " , , "}, []),
+        ]
+        for index, (environment, expected) in enumerate(cases):
+            with self.subTest(case=index), patch.dict(os.environ, environment, clear=True):
+                self.assertEqual(configured_gemini_tokens(), expected)
+
     def test_display_name_does_not_replace_provider_model_in_request(self):
         llm = {**self.settings, "name": "My SQL assistant", "api_key": "test-api-key"}
         with patch("llm_api.http.client.HTTPSConnection") as connect:

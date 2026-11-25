@@ -62,8 +62,9 @@ python initdb.py --create-only
 This creates the project tables and starter data only when the selected database
 is empty. It refuses to change a database that already has tables. The admin
 email is `aniruddho71@gmail.com`; its deployment password is `ADMIN_PASSWORD`
-in `.env`. If `GEMINI_TOKEN` and `GEMINI_MODEL` are present, initialization also
-adds the shared Gemini model. The API reads model keys from MySQL afterward.
+in `.env`. If `GEMINI_MODEL` and keys in `GEMINI_TOKEN` or `GEMINI_TOKENS` are
+present, initialization also adds shared Gemini models. The API reads model
+keys from MySQL afterward.
 
 Server startup never runs initialization or resets the database.
 
@@ -355,14 +356,25 @@ the provider identifier, API key, ownership, or credit cost.
 For an existing database, apply `migrate_llm_names.sql` once before running the
 updated backend. It copies each existing model identifier into the new display
 name column and preserves all model IDs, keys, and query/review references.
-New databases created by `initdb.py` already have this field; the seeded shared
-model is named `System Gemini`. Do not reset the database to add this field.
+New databases created by `initdb.py` already have this field; seeded shared
+models use `System Gemini` names. Do not reset the database to add this field.
 
 The server calls `{server_url}/chat/completions`. Gemini supports this format
 through its [OpenAI-compatible API](https://aistudio.google.com/docs/openai).
-Your `GEMINI_TOKEN` and `GEMINI_MODEL` settings are in the ignored `.env` file.
-When both are set, `initdb.py` creates an active Gemini model owned by the seeded
-admin account. The configured model is `gemini-3.5-flash-lite`.
+Your Gemini settings are in the ignored `.env` file:
+
+```dotenv
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_TOKEN=existing-key
+GEMINI_TOKENS=additional-key-1,additional-key-2,additional-key-3
+```
+
+`initdb.py` combines the single key and comma-separated extra keys, ignores
+blank/duplicate values, and creates one active model per unique key, owned by
+the seeded admin. Names are `System Gemini`, `System Gemini 2`, and so on; each
+uses the exact provider ID in `GEMINI_MODEL`. Keep real keys in `.env`, never in
+Python source or Git. Changing `.env` alone does not update existing database
+rows; use the admin model page for later additions without resetting data.
 
 Models can be used only through SQL generation and PR analysis. The generic
 `/llms/{llm_id}/use` endpoint has been removed.
