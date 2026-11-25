@@ -73,8 +73,8 @@ def main():
             # 5. Add the admin's shared Gemini model when configured in .env.
             if os.environ.get("GEMINI_TOKEN") and os.environ.get("GEMINI_MODEL"):
                 cursor.execute(
-                    "INSERT INTO llms (id, owner_id, model, server_url, api_key) VALUES (%s, %s, %s, %s, %s)",
-                    (str(uuid4()), admin_id, os.environ["GEMINI_MODEL"], GEMINI_SERVER_URL, os.environ["GEMINI_TOKEN"]),
+                    "INSERT INTO llms (id, owner_id, name, model, server_url, api_key) VALUES (%s, %s, %s, %s, %s, %s)",
+                    (str(uuid4()), admin_id, "System Gemini", os.environ["GEMINI_MODEL"], GEMINI_SERVER_URL, os.environ["GEMINI_TOKEN"]),
                 )
 
             # 6. Add an enabled SQL prompt owned by the admin.

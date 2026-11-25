@@ -127,6 +127,7 @@ CREATE TABLE repositories (
 CREATE TABLE llms (
   id CHAR(36) NOT NULL,
   owner_id CHAR(36) NOT NULL,
+  name VARCHAR(191) NOT NULL,
   model VARCHAR(191) NOT NULL,
   server_url VARCHAR(2048) NOT NULL,
   api_key TEXT NOT NULL,

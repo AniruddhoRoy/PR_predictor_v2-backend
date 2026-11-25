@@ -310,7 +310,7 @@ All LLM endpoints require a bearer token. Users can manage their own models.
 An active model whose owner has `is_admin = true` is a shared service available
 to all users. Other users' personal models are private. Model responses include
 `is_shared`; API keys are stored as plain text in `llms.api_key` and are omitted
-from every API response. Other users see only a system model's `id`, `model`,
+from every API response. Other users see only a system model's `id`, `name`, `model`,
 `is_active`, and `is_shared`. The owner also receives its server URL, owner ID,
 and creation/update timestamps.
 
@@ -326,6 +326,7 @@ Create a model with:
 
 ```json
 {
+  "name": "My Gemini model",
   "model": "gemini-3.5-flash-lite",
   "server_url": "https://generativelanguage.googleapis.com/v1beta/openai",
   "api_key": "your-api-key",
@@ -338,6 +339,24 @@ that do not require authentication. PUT replaces the model settings, but omittin
 `api_key` (or sending `null`) keeps the existing key; sending `""` clears it.
 Only the owner may update or delete a model. Models referenced by reviews or
 query history return HTTP 409 on deletion; set `is_active` to `false` instead.
+
+`name` is the display name shown in model lists and SQL/PR model pickers.
+`model` is the exact identifier sent to the provider. For example, save
+`name: "My Gemini model"` with `model: "gemini-3.5-flash-lite"`; do not add
+labels such as `(my)` to the provider identifier. Both names are returned by the
+API. Shared models still hide the API server, key, owner, and timestamps from
+other users.
+
+For older clients, POST without `name` uses `model` as the display name. PUT
+without `name` (or with `null`) keeps the current display name. A provided name
+must be nonblank and no longer than 191 characters. Renaming it does not change
+the provider identifier, API key, ownership, or credit cost.
+
+For an existing database, apply `migrate_llm_names.sql` once before running the
+updated backend. It copies each existing model identifier into the new display
+name column and preserves all model IDs, keys, and query/review references.
+New databases created by `initdb.py` already have this field; the seeded shared
+model is named `System Gemini`. Do not reset the database to add this field.
 
 The server calls `{server_url}/chat/completions`. Gemini supports this format
 through its [OpenAI-compatible API](https://aistudio.google.com/docs/openai).

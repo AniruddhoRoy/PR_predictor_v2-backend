@@ -12,7 +12,8 @@ router = APIRouter()
 
 
 class ModelSettings(BaseModel):
-    model: str = Field(min_length=1, max_length=191, pattern=r"\S")
+    name: str | None = Field(default=None, min_length=1, max_length=191, pattern=r"\S", description="Display name, such as My Gemini model")
+    model: str = Field(min_length=1, max_length=191, pattern=r"\S", description="Exact provider model ID, such as gemini-3.5-flash-lite")
     server_url: HttpUrl = Field(max_length=2048)
     is_active: bool = True
 
@@ -34,6 +35,7 @@ class UpdateModel(ModelSettings):
 
 
 class ModelResponse(ModelSettings):
+    name: str
     id: str
     owner_id: str
     is_shared: bool
@@ -43,6 +45,7 @@ class ModelResponse(ModelSettings):
 
 class SharedModelResponse(BaseModel):
     id: str
+    name: str
     model: str
     is_active: bool
     is_shared: bool
@@ -89,8 +92,8 @@ def create_model(data: CreateModel, user=Depends(get_current_user), db=Depends(g
     llm_id = str(uuid4())
     with db.cursor() as cursor:
         cursor.execute(
-            "INSERT INTO llms (id, owner_id, model, server_url, api_key, is_active) VALUES (%s, %s, %s, %s, %s, %s)",
-            (llm_id, user["id"], data.model.strip(), str(data.server_url).rstrip("/"), data.api_key, data.is_active),
+            "INSERT INTO llms (id, owner_id, name, model, server_url, api_key, is_active) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (llm_id, user["id"], (data.name or data.model).strip(), data.model.strip(), str(data.server_url).rstrip("/"), data.api_key, data.is_active),
         )
     return visible_model(llm_id, user, db)
 
@@ -104,8 +107,8 @@ def get_model(llm=Depends(visible_model), user=Depends(get_current_user)):
 def update_model(data: UpdateModel, llm=Depends(owned_model), user=Depends(get_current_user), db=Depends(get_db)):
     with db.cursor() as cursor:
         cursor.execute(
-            "UPDATE llms SET model = %s, server_url = %s, api_key = COALESCE(%s, api_key), is_active = %s WHERE id = %s",
-            (data.model.strip(), str(data.server_url).rstrip("/"), data.api_key, data.is_active, llm["id"]),
+            "UPDATE llms SET name = COALESCE(%s, name), model = %s, server_url = %s, api_key = COALESCE(%s, api_key), is_active = %s WHERE id = %s",
+            (data.name.strip() if data.name is not None else None, data.model.strip(), str(data.server_url).rstrip("/"), data.api_key, data.is_active, llm["id"]),
         )
     return visible_model(llm["id"], user, db)
 

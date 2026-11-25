@@ -23,8 +23,8 @@ const sections = {
       field("description","Description","textarea"),field("prompt","Prompt","textarea",{required:true,rows:9}),
       field("is_active","Active","checkbox",{value:true}),field("in_use","In use","checkbox",{value:false})]},
   models: {title:"Shared models", description:"Models owned by administrators are shared with users and cost 3 credits per use.", path:"/llms",
-    columns:[["Model","model"],["API server","server_url"],["Active","is_active"],["Shared","is_shared"]],
-    fields:[field("model","Model name","text",{required:true}),field("server_url","API base URL","url",{required:true}),
+    columns:[["Name","name"],["Model name","model"],["API server","server_url"],["Active","is_active"],["Shared","is_shared"]],
+    fields:[field("name","Name","text",{required:true,max:191}),field("model","Model name (exact provider ID)","text",{required:true,max:191}),field("server_url","API base URL","url",{required:true}),
       field("api_key","API key","password"),field("is_active","Active","checkbox",{value:true})]},
   support: {title:"Support", description:"Read tickets, reply to users, and update their status.", path:"/support", paged:true,
     columns:[["User","user_name"],["Subject","subject"],["Status","status"],["Updated","updated_at"]]}
