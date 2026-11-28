@@ -24,4 +24,8 @@ app.include_router(redeem.router, prefix="/redeem", tags=["redeem"])
 
 @app.get("/health")
 def health_check() -> dict[str, str]:
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "version": "v2.0.0",
+        "timestamp": "2026-11-28 07:33 PM",
+            }
